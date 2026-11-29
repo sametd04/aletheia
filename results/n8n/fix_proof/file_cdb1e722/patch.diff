@@ -1,0 +1,27 @@
+diff --git a/packages/cli/src/events/maps/relay.event-map.ts b/packages/cli/src/events/maps/relay.event-map.ts
+--- a/packages/cli/src/events/maps/relay.event-map.ts
++++ b/packages/cli/src/events/maps/relay.event-map.ts
+@@ -49,7 +49,6 @@
+ } from '@/modules/n8n-packages/n8n-packages.types';
+ import type { ScimOperation, ScimRejectReason } from '@/modules/scim/scim-request.types';
+ import type { TokenExchangeFailureReason } from '@/modules/token-exchange/token-exchange.types';
+-import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.service';
+ import type {
+ 	AuditedActor,
+ 	PolicyDecisionAudit,
+@@ -68,6 +67,7 @@
+ 
+ import type { AiEventMap } from './ai.event-map';
+ import type { SurfaceId, TrustedSourceFacets } from '@n8n/inbound-auth';
++import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.types';
+ 
+ export type WorkflowActionSource =
+ 	| 'ui'
+diff --git a/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts b/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts
+@@ -0,0 +1,3 @@
++import type { AdminCredentialSelection as SettingsAdminCredentialSelection } from './instance-ai-settings.service';
++
++export type AdminCredentialSelection = SettingsAdminCredentialSelection;

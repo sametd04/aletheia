@@ -1,0 +1,409 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java b/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java\n--- a/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java\n+++ b/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java\n@@ -23,7 +23,7 @@\n \n import org.keycloak.common.util.MultivaluedHashMap;\n import org.keycloak.models.ClientScopeModel;\n-import org.keycloak.models.UserConsentModel;\n+import org.keycloak.models.UserConsent;\n \n /**\n  * @author <a href=\"mailto:mposolda@redhat.com\">Marek Posolda</a>\n@@ -37,7 +37,7 @@\n     private final Long lastUpdatedDate;\n     private boolean notExistent;\n \n-    public CachedUserConsent(UserConsentModel consentModel) {\n+    public CachedUserConsent(UserConsent consentModel) {\n         this.clientDbId = consentModel.getClient().getId();\n         for (ClientScopeModel clientScope : consentModel.getGrantedClientScopes()) {\n             this.clientScopeIds.add(clientScope.getId());\ndiff --git a/server-spi/src/main/java/org/keycloak/models/UserConsent.java b/server-spi/src/main/java/org/keycloak/models/UserConsent.java\nnew file mode 100644\n--- /dev/null\n+++ b/server-spi/src/main/java/org/keycloak/models/UserConsent.java\n@@ -0,0 +1,25 @@\n+package org.keycloak.models;\n+\n+import java.util.List;\n+import java.util.Set;\n+\n+public interface UserConsent {\n+\n+    ClientModel getClient();\n+\n+    void addGrantedClientScope(ClientScopeModel clientScope);\n+\n+    void addGrantedClientScope(ClientScopeModel clientScope, String parameter);\n+\n+    Set<ClientScopeModel> getGrantedClientScopes();\n+\n+    List<String> getParameters(ClientScopeModel clientScope);\n+\n+    Long getCreatedDate();\n+\n+    void setCreatedDate(Long createdDate);\n+\n+    Long getLastUpdatedDate();\n+\n+    void setLastUpdatedDate(Long lastUpdatedDate);\n+}\ndiff --git a/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java b/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java\n--- a/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java\n+++ b/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java\n@@ -27,7 +27,7 @@\n /**\n  * @author <a href=\"mailto:mposolda@redhat.com\">Marek Posolda</a>\n  */\n-public class UserConsentModel {\n+public class UserConsentModel implements UserConsent {\n \n     private final ClientModel client;\n     private final Set<ClientScopeModel> clientScopes = new HashSet<>();\n",
+   "edits": [
+    {
+     "file": "server-spi/src/main/java/org/keycloak/models/UserConsent.java",
+     "op": "create_file",
+     "source": "package org.keycloak.models;\n\nimport java.util.List;\nimport java.util.Set;\n\npublic interface UserConsent {\n\n    ClientModel getClient();\n\n    void addGrantedClientScope(ClientScopeModel clientScope);\n\n    void addGrantedClientScope(ClientScopeModel clientScope, String parameter);\n\n    Set<ClientScopeModel> getGrantedClientScopes();\n\n    List<String> getParameters(ClientScopeModel clientScope);\n\n    Long getCreatedDate();\n\n    void setCreatedDate(Long createdDate);\n\n    Long getLastUpdatedDate();\n\n    void setLastUpdatedDate(Long lastUpdatedDate);\n}"
+    },
+    {
+     "class": "UserConsentModel",
+     "file": "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java",
+     "new_header": "public class UserConsentModel implements UserConsent {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+     "method": "CachedUserConsent",
+     "new_source": "    public CachedUserConsent(UserConsent consentModel) {\n        this.clientDbId = consentModel.getClient().getId();\n        for (ClientScopeModel clientScope : consentModel.getGrantedClientScopes()) {\n            this.clientScopeIds.add(clientScope.getId());\n            if (ClientScopeModel.isParameterizedScope(clientScope)) {\n                this.parameters.addAll(clientScope.getId(), consentModel.getParameters(clientScope));\n            }\n        }\n        this.createdDate = consentModel.getCreatedDate();\n        this.lastUpdatedDate = consentModel.getLastUpdatedDate();\n    }",
+     "op": "replace_method",
+     "start_line": 40
+    },
+    {
+     "file": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+     "imports": [
+      "org.keycloak.models.UserConsentModel"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+     "imports": [
+      "org.keycloak.models.UserConsent"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 28,
+      "edits": 5,
+      "files": [
+       {
+        "added": 2,
+        "path": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+        "removed": 2,
+        "status": "modified"
+       },
+       {
+        "added": 25,
+        "path": "server-spi/src/main/java/org/keycloak/models/UserConsent.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java",
+        "removed": 1,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 3
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "5 edit(s) applied to 3 file(s) (+28 / -3 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/UserCacheSession.java",
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java",
+       "model/jpa/src/main/java/org/keycloak/storage/jpa/JpaUserFederatedStorageProvider.java",
+       "server-spi-private/src/main/java/org/keycloak/models/light/LightweightConsentEntity.java",
+       "server-spi-private/src/main/java/org/keycloak/models/light/LightweightUserAdapter.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+       "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java"
+      ],
+      "allowed_new_dirs": [
+       "server-spi/src/main/java/org/keycloak/*",
+       "server-spi/src/main/java/org/keycloak/models",
+       "server-spi/src/main/java/org/keycloak/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 31,
+      "files": [
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+       "server-spi/src/main/java/org/keycloak/models/UserConsent.java",
+       "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 31 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+        "moved": true,
+        "now_depends_on": [
+         "server-spi/src/main/java/org/keycloak/models/UserConsent.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/UserCacheSession.java",
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java",
+       "model/jpa/src/main/java/org/keycloak/storage/jpa/JpaUserFederatedStorageProvider.java",
+       "server-spi-private/src/main/java/org/keycloak/models/light/LightweightConsentEntity.java",
+       "server-spi-private/src/main/java/org/keycloak/models/light/LightweightUserAdapter.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "server-spi/src/main/java/org/keycloak/models/UserConsent.java"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on UserConsent.java instead of UserConsentModel.java (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 31,
+       "ccn_before": 31,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 31 -> 31 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "server-spi/src/main/java/org/keycloak/models/UserConsent.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 2051,
+       "errors_before": 2051,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 1.71,
+        "before": 2.02
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 3.9,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 28
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 28 unit(s) before and after: 0 new errors (2051 before, 2051 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (build environment not prepared for this commit)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "tests/base/src/test/java/org/keycloak/tests/model/UserConsentModelTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "da9df92e2c4e0c49",
+   "source": "llm",
+   "summary": "Add a UserConsent interface with the members dependents use, implement it in UserConsentModel, and point CachedUserConsent at the interface.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 31548,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1752,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.080616
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 31548,
+  "tokens_out": 1752,
+  "usd": 0.080616
+ },
+ "finding": {
+  "file": "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java",
+  "id": "unstable_interface:3aa614aa",
+  "kind": "unstable_interface",
+  "position": 5,
+  "title": "Unstable interface: UserConsentModel.java"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 2,
+    "path": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java",
+    "removed": 2,
+    "status": "modified"
+   },
+   {
+    "added": 25,
+    "path": "server-spi/src/main/java/org/keycloak/models/UserConsent.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "server-spi/src/main/java/org/keycloak/models/UserConsentModel.java",
+    "removed": 1,
+    "status": "modified"
+   }
+  ],
+  "sha256": "f38f93cfbb7bffee07f627beca7394f3c6000655bbec24d8ffd0d851a6342605"
+ },
+ "predicted": null,
+ "proof_hash": "4d3b2e0b94b20b25",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.05,
+   "G2": 0.0,
+   "G3": 0.002,
+   "G4": 0.001,
+   "G5": 3.954,
+   "G6": 0.006,
+   "G7": 0.004,
+   "G8": 0.0,
+   "reanalyze": 1.528
+  },
+  "seconds": 16.754
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + source-level compile",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (build environment not prepared for this commit).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

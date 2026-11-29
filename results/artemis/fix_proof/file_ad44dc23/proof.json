@@ -1,0 +1,1350 @@
+{
+ "accepted_attempt": 3,
+ "attempts": [
+  {
+   "diff": "",
+   "edits": [],
+   "error": "model reply is not readable: no complete JSON object found",
+   "failed_gate": null,
+   "gates": [],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "31a42f057db9fa30",
+   "source": "llm",
+   "summary": "",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 42498,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1627,
+    "problem": "unreadable",
+    "schema_errors": [],
+    "usd": 0.101266
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java\n@@ -0,0 +1,111 @@\n+package de.tum.cit.aet.artemis.account.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import java.nio.file.Path;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.DeleteMapping;\n+import org.springframework.web.bind.annotation.PutMapping;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RequestPart;\n+import org.springframework.web.bind.annotation.RestController;\n+import org.springframework.web.multipart.MultipartFile;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.FilePathType;\n+import de.tum.cit.aet.artemis.core.dto.UserDTO;\n+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.service.FileService;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.core.util.FilePathConverter;\n+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n+import de.tum.cit.aet.artemis.core.util.FileUtil;\n+\n+/**\n+ * REST controller for the profile picture of the current user.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n+@RestController\n+@RequestMapping(\"api/account/\")\n+public class AccountProfilePictureResource {\n+\n+    private static final String ENTITY_NAME = \"user\";\n+\n+    private static final Logger log = LoggerFactory.getLogger(AccountProfilePictureResource.class);\n+\n+    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n+\n+    private final UserRepository userRepository;\n+\n+    private final FileService fileService;\n+\n+    public AccountProfilePictureResource(UserRepository userRepository, FileService fileService) {\n+        this.userRepository = userRepository;\n+        this.fileService = fileService;\n+    }\n+\n+    /**\n+     * PUT profile-picture : upload a profile picture\n+     *\n+     * @param file the image file that is being uploaded\n+     * @return the ResponseEntity with status 200 (OK) and with body of current user\n+     */\n+    @PutMapping(\"profile-picture\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n+        log.debug(\"REST request to update profile picture for logged-in user\");\n+        String contentType = file.getContentType();\n+\n+        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n+        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n+            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n+                    \"profilePictureFileFormatNotSupported\", true);\n+        }\n+        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n+            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n+        }\n+\n+        User user = userRepository.getUser();\n+        Path basePath = FilePathConverter.getProfilePictureFilePath();\n+\n+        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n+\n+        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n+        if (user.getImageUrl() != null) {\n+            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n+        }\n+\n+        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n+        String filename = savePath.getFileName().toString();\n+        userRepository.updateUserImageUrl(user.getId(), filename);\n+        user.setImageUrl(filename);\n+        return ResponseEntity.ok(new UserDTO(user));\n+    }\n+\n+    /**\n+     * DELETE profile-picture : remove current users profile picture\n+     *\n+     * @return the ResponseEntity with status 200 (OK)\n+     */\n+    @DeleteMapping(\"profile-picture\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<Void> removeProfilePicture() {\n+        log.debug(\"REST request to remove profile picture for logged-in user\");\n+        User user = userRepository.getUser();\n+        if (user.getImageUrl() != null) {\n+            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n+            userRepository.updateUserImageUrl(user.getId(), null);\n+        }\n+        return ResponseEntity.ok().build();\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n@@ -1,8 +1,6 @@\n package de.tum.cit.aet.artemis.account.web;\n \n import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n-\n-import java.nio.file.Path;\n \n import jakarta.validation.Valid;\n \n@@ -12,15 +10,10 @@\n import org.springframework.context.annotation.Profile;\n import org.springframework.http.ResponseEntity;\n import org.springframework.web.bind.annotation.DeleteMapping;\n-import org.springframework.web.bind.annotation.GetMapping;\n import org.springframework.web.bind.annotation.PostMapping;\n-import org.springframework.web.bind.annotation.PutMapping;\n import org.springframework.web.bind.annotation.RequestBody;\n import org.springframework.web.bind.annotation.RequestMapping;\n-import org.springframework.web.bind.annotation.RequestParam;\n-import org.springframework.web.bind.annotation.RequestPart;\n import org.springframework.web.bind.annotation.RestController;\n-import org.springframework.web.multipart.MultipartFile;\n \n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.dto.BasicInformationUpdateResultDTO;\n@@ -30,9 +23,7 @@\n import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;\n import de.tum.cit.aet.artemis.account.service.AccountService;\n import de.tum.cit.aet.artemis.account.service.EmailChangeService;\n-import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;\n import de.tum.cit.aet.artemis.account.service.user.UserService;\n-import de.tum.cit.aet.artemis.core.FilePathType;\n import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;\n import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;\n import de.tum.cit.aet.artemis.core.dto.UserDTO;\n@@ -40,17 +31,9 @@\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n import de.tum.cit.aet.artemis.core.exception.EmailAlreadyUsedException;\n import de.tum.cit.aet.artemis.core.exception.PasswordViolatesRequirementsException;\n-import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\n-import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\n import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n-import de.tum.cit.aet.artemis.core.service.FileService;\n-import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\n import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n-import de.tum.cit.aet.artemis.core.util.FilePathConverter;\n-import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n-import de.tum.cit.aet.artemis.core.util.FileUtil;\n-import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n \n /**\n  * REST controller for managing the current user's account.\n@@ -68,39 +51,24 @@\n \n     private final UserRepository userRepository;\n \n-    private final UserVcsAccessTokenService userVcsAccessTokenService;\n-\n-    private final UserAiPreferenceService userAiPreferenceService;\n-\n     private final UserService userService;\n \n     private final AccountService accountService;\n-\n-    private final FileService fileService;\n \n     private final AccountCredentialRevocationService accountCredentialRevocationService;\n \n     private final AccountSecurityNotificationService accountSecurityNotificationService;\n \n-    private final SessionFreshnessService sessionFreshnessService;\n-\n     private final EmailChangeService emailChangeService;\n \n-    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n-\n-    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,\n+    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService,\n             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,\n-            UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,\n             EmailChangeService emailChangeService) {\n         this.userRepository = userRepository;\n-        this.userAiPreferenceService = userAiPreferenceService;\n-        this.userVcsAccessTokenService = userVcsAccessTokenService;\n         this.userService = userService;\n         this.accountService = accountService;\n-        this.fileService = fileService;\n         this.accountCredentialRevocationService = accountCredentialRevocationService;\n         this.accountSecurityNotificationService = accountSecurityNotificationService;\n-        this.sessionFreshnessService = sessionFreshnessService;\n         this.emailChangeService = emailChangeService;\n     }\n \n@@ -207,117 +175,4 @@\n         accountSecurityNotificationService.credentialsRevoked(user, choice);\n         return ResponseEntity.ok().build();\n     }\n-\n-    /**\n-     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n-     * cannot be created any more; the access tokens of a single participation or repository replace it.\n-     *\n-     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @DeleteMapping(\"user-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<Void> deleteVcsAccessToken() {\n-        User user = userRepository.getUser();\n-        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n-        userVcsAccessTokenService.revoke(user.getId());\n-        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n-        return ResponseEntity.ok().build();\n-    }\n-\n-    /**\n-     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n-     *\n-     * @param participationId the participation for which the access token should be fetched\n-     *\n-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n-     *         credentials of the account last changed\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @GetMapping(\"participation-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    @AllowedTools(ToolTokenType.SCORPIO)\n-    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n-        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n-        sessionFreshnessService.requireCurrentSession();\n-        User user = userRepository.getUser();\n-\n-        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n-        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n-    }\n-\n-    /**\n-     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n-     *\n-     * @param participationId the participation for which the access token should be fetched\n-     *\n-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n-     *         credentials of the account last changed\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @PutMapping(\"participation-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    @AllowedTools(ToolTokenType.SCORPIO)\n-    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n-        sessionFreshnessService.requireCurrentSession();\n-        User user = userRepository.getUser();\n-\n-        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n-        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n-    }\n-\n-    /**\n-     * PUT profile-picture : upload a profile picture\n-     *\n-     * @param file the image file that is being uploaded\n-     * @return the ResponseEntity with status 200 (OK) and with body of current user\n-     */\n-    @PutMapping(\"profile-picture\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n-        log.debug(\"REST request to update profile picture for logged-in user\");\n-        String contentType = file.getContentType();\n-\n-        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n-        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n-            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n-                    \"profilePictureFileFormatNotSupported\", true);\n-        }\n-        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n-            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n-        }\n-\n-        User user = userRepository.getUser();\n-        Path basePath = FilePathConverter.getProfilePictureFilePath();\n-\n-        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n-\n-        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n-        if (user.getImageUrl() != null) {\n-            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n-        }\n-\n-        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n-        String filename = savePath.getFileName().toString();\n-        userRepository.updateUserImageUrl(user.getId(), filename);\n-        user.setImageUrl(filename);\n-        return ResponseEntity.ok(new UserDTO(user));\n-    }\n-\n-    /**\n-     * DELETE profile-picture : remove current users profile picture\n-     *\n-     * @return the ResponseEntity with status 200 (OK)\n-     */\n-    @DeleteMapping(\"profile-picture\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<Void> removeProfilePicture() {\n-        log.debug(\"REST request to remove profile picture for logged-in user\");\n-        User user = userRepository.getUser();\n-        if (user.getImageUrl() != null) {\n-            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n-            userRepository.updateUserImageUrl(user.getId(), null);\n-        }\n-        return ResponseEntity.ok().build();\n-    }\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java\n@@ -0,0 +1,113 @@\n+package de.tum.cit.aet.artemis.account.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.DeleteMapping;\n+import org.springframework.web.bind.annotation.GetMapping;\n+import org.springframework.web.bind.annotation.PutMapping;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RequestParam;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.service.user.UserService;\n+import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\n+import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n+\n+/**\n+ * REST controller for the VCS access tokens of the current user.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n+@RestController\n+@RequestMapping(\"api/account/\")\n+public class AccountVcsAccessTokenResource {\n+\n+    private static final Logger log = LoggerFactory.getLogger(AccountVcsAccessTokenResource.class);\n+\n+    private final UserRepository userRepository;\n+\n+    private final UserVcsAccessTokenService userVcsAccessTokenService;\n+\n+    private final UserService userService;\n+\n+    private final SessionFreshnessService sessionFreshnessService;\n+\n+    public AccountVcsAccessTokenResource(UserRepository userRepository, UserVcsAccessTokenService userVcsAccessTokenService, UserService userService,\n+            SessionFreshnessService sessionFreshnessService) {\n+        this.userRepository = userRepository;\n+        this.userVcsAccessTokenService = userVcsAccessTokenService;\n+        this.userService = userService;\n+        this.sessionFreshnessService = sessionFreshnessService;\n+    }\n+\n+    /**\n+     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n+     * cannot be created any more; the access tokens of a single participation or repository replace it.\n+     *\n+     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @DeleteMapping(\"user-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<Void> deleteVcsAccessToken() {\n+        User user = userRepository.getUser();\n+        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n+        userVcsAccessTokenService.revoke(user.getId());\n+        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n+        return ResponseEntity.ok().build();\n+    }\n+\n+    /**\n+     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n+     *\n+     * @param participationId the participation for which the access token should be fetched\n+     *\n+     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n+     *         credentials of the account last changed\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @GetMapping(\"participation-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    @AllowedTools(ToolTokenType.SCORPIO)\n+    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n+        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n+        sessionFreshnessService.requireCurrentSession();\n+        User user = userRepository.getUser();\n+\n+        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n+        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n+    }\n+\n+    /**\n+     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n+     *\n+     * @param participationId the participation for which the access token should be fetched\n+     *\n+     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n+     *         credentials of the account last changed\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @PutMapping(\"participation-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    @AllowedTools(ToolTokenType.SCORPIO)\n+    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n+        sessionFreshnessService.requireCurrentSession();\n+        User user = userRepository.getUser();\n+\n+        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n+        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n+    }\n+}\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PutMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RequestParam;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.account.service.user.UserService;\nimport de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\nimport de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n\n/**\n * REST controller for the VCS access tokens of the current user.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n@RestController\n@RequestMapping(\"api/account/\")\npublic class AccountVcsAccessTokenResource {\n\n    private static final Logger log = LoggerFactory.getLogger(AccountVcsAccessTokenResource.class);\n\n    private final UserRepository userRepository;\n\n    private final UserVcsAccessTokenService userVcsAccessTokenService;\n\n    private final UserService userService;\n\n    private final SessionFreshnessService sessionFreshnessService;\n\n    public AccountVcsAccessTokenResource(UserRepository userRepository, UserVcsAccessTokenService userVcsAccessTokenService, UserService userService,\n            SessionFreshnessService sessionFreshnessService) {\n        this.userRepository = userRepository;\n        this.userVcsAccessTokenService = userVcsAccessTokenService;\n        this.userService = userService;\n        this.sessionFreshnessService = sessionFreshnessService;\n    }\n\n    /**\n     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n     * cannot be created any more; the access tokens of a single participation or repository replace it.\n     *\n     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @DeleteMapping(\"user-vcs-access-token\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<Void> deleteVcsAccessToken() {\n        User user = userRepository.getUser();\n        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n        userVcsAccessTokenService.revoke(user.getId());\n        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n        return ResponseEntity.ok().build();\n    }\n\n    /**\n     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n     *\n     * @param participationId the participation for which the access token should be fetched\n     *\n     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n     *         credentials of the account last changed\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @GetMapping(\"participation-vcs-access-token\")\n    @EnforceAtLeastStudent\n    @AllowedTools(ToolTokenType.SCORPIO)\n    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n        sessionFreshnessService.requireCurrentSession();\n        User user = userRepository.getUser();\n\n        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n    }\n\n    /**\n     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n     *\n     * @param participationId the participation for which the access token should be fetched\n     *\n     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n     *         credentials of the account last changed\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @PutMapping(\"participation-vcs-access-token\")\n    @EnforceAtLeastStudent\n    @AllowedTools(ToolTokenType.SCORPIO)\n    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n        sessionFreshnessService.requireCurrentSession();\n        User user = userRepository.getUser();\n\n        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport java.nio.file.Path;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.PutMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RequestPart;\nimport org.springframework.web.bind.annotation.RestController;\nimport org.springframework.web.multipart.MultipartFile;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.FilePathType;\nimport de.tum.cit.aet.artemis.core.dto.UserDTO;\nimport de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.service.FileService;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.core.util.FilePathConverter;\nimport de.tum.cit.aet.artemis.core.util.FileSystemLocation;\nimport de.tum.cit.aet.artemis.core.util.FileUtil;\n\n/**\n * REST controller for the profile picture of the current user.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n@RestController\n@RequestMapping(\"api/account/\")\npublic class AccountProfilePictureResource {\n\n    private static final String ENTITY_NAME = \"user\";\n\n    private static final Logger log = LoggerFactory.getLogger(AccountProfilePictureResource.class);\n\n    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n\n    private final UserRepository userRepository;\n\n    private final FileService fileService;\n\n    public AccountProfilePictureResource(UserRepository userRepository, FileService fileService) {\n        this.userRepository = userRepository;\n        this.fileService = fileService;\n    }\n\n    /**\n     * PUT profile-picture : upload a profile picture\n     *\n     * @param file the image file that is being uploaded\n     * @return the ResponseEntity with status 200 (OK) and with body of current user\n     */\n    @PutMapping(\"profile-picture\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n        log.debug(\"REST request to update profile picture for logged-in user\");\n        String contentType = file.getContentType();\n\n        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n                    \"profilePictureFileFormatNotSupported\", true);\n        }\n        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n        }\n\n        User user = userRepository.getUser();\n        Path basePath = FilePathConverter.getProfilePictureFilePath();\n\n        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n\n        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n        if (user.getImageUrl() != null) {\n            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n        }\n\n        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n        String filename = savePath.getFileName().toString();\n        userRepository.updateUserImageUrl(user.getId(), filename);\n        user.setImageUrl(filename);\n        return ResponseEntity.ok(new UserDTO(user));\n    }\n\n    /**\n     * DELETE profile-picture : remove current users profile picture\n     *\n     * @return the ResponseEntity with status 200 (OK)\n     */\n    @DeleteMapping(\"profile-picture\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<Void> removeProfilePicture() {\n        log.debug(\"REST request to remove profile picture for logged-in user\");\n        User user = userRepository.getUser();\n        if (user.getImageUrl() != null) {\n            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n            userRepository.updateUserImageUrl(user.getId(), null);\n        }\n        return ResponseEntity.ok().build();\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "deleteVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 220
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "getVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 240
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "createVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 261
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "updateProfilePicture",
+     "op": "delete_method",
+     "start_line": 277
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "removeProfilePicture",
+     "op": "delete_method",
+     "start_line": 314
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES",
+     "op": "delete_method",
+     "start_line": 89
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "userVcsAccessTokenService",
+     "op": "delete_method",
+     "start_line": 71
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "userAiPreferenceService",
+     "op": "delete_method",
+     "start_line": 73
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "fileService",
+     "op": "delete_method",
+     "start_line": 79
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "sessionFreshnessService",
+     "op": "delete_method",
+     "start_line": 85
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "AccountResource",
+     "new_source": "    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService,\n            AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,\n            EmailChangeService emailChangeService) {\n        this.userRepository = userRepository;\n        this.userService = userService;\n        this.accountService = accountService;\n        this.accountCredentialRevocationService = accountCredentialRevocationService;\n        this.accountSecurityNotificationService = accountSecurityNotificationService;\n        this.emailChangeService = emailChangeService;\n    }",
+     "op": "replace_method",
+     "start_line": 91
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "imports": [
+      "java.nio.file.Path",
+      "org.springframework.web.bind.annotation.GetMapping",
+      "org.springframework.web.bind.annotation.PutMapping",
+      "org.springframework.web.bind.annotation.RequestParam",
+      "org.springframework.web.bind.annotation.RequestPart",
+      "org.springframework.web.multipart.MultipartFile",
+      "de.tum.cit.aet.artemis.account.service.UserAiPreferenceService",
+      "de.tum.cit.aet.artemis.core.FilePathType",
+      "de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools",
+      "de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType",
+      "de.tum.cit.aet.artemis.core.service.FileService",
+      "de.tum.cit.aet.artemis.core.service.SessionFreshnessService",
+      "de.tum.cit.aet.artemis.core.util.FilePathConverter",
+      "de.tum.cit.aet.artemis.core.util.FileSystemLocation",
+      "de.tum.cit.aet.artemis.core.util.FileUtil",
+      "de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService"
+     ],
+     "op": "remove_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G3",
+   "gates": [
+    {
+     "evidence": {
+      "added": 225,
+      "edits": 14,
+      "files": [
+       {
+        "added": 111,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "removed": 146,
+        "status": "modified"
+       },
+       {
+        "added": 113,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 146
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "14 edit(s) applied to 3 file(s) (+225 / -146 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountCredentialRevocationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountSecurityNotificationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/EmailChangeService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/UserAiPreferenceService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/SessionFreshnessService.java",
+       "src/main/java/de/tum/cit/aet/artemis/localvc/service/UserVcsAccessTokenService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/account/*",
+       "src/main/java/de/tum/cit/aet/artemis/account/service",
+       "src/main/java/de/tum/cit/aet/artemis/account/web"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 371,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java"
+      ],
+      "strategy": "split_controller"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 371 changed lines, all inside the finding's allowed files (10 allowed, caps 12 files / 4 new / 1500 lines for split_controller)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "promiscuous_controller"
+      ],
+      "detectors_cleared": [],
+      "lead": [
+       "promiscuous_controller",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java"
+      ],
+      "measured": {
+       "after": 6,
+       "before": 11,
+       "metric": "routes"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "failed",
+     "summary": "The promiscuous_controller finding is still there after the patch: routes 11 -> 6."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 28,
+       "calls_removed": 28,
+       "ccn_after": 24,
+       "ccn_before": 22,
+       "ccn_delta_max": 10,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 14,
+       "literals_removed": 14,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 2
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 14/14 removed string literals and 28/28 removed call names reappear; complexity 22 -> 24 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 11,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 11,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "security": 11
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+        "security": 0
+       }
+      ],
+      "moved": 5
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "11 endpoint(s) exist exactly once after the patch (5 moved to another file) with their annotations, signatures and guards; 11 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 113,
+       "errors_before": 84,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 7,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 8,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 13,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 14,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 16,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 41,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 42,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 44,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 45,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 50,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 5,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 6,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 7,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 8,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 9,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 10,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 11,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 12,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 13,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 14,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 31,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 32,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 34,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 35,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 38,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 90,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 110,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        }
+       ],
+       "excused_count": 29,
+       "jdt_seconds": {
+        "after": 0.58,
+        "before": 1.53
+       },
+       "new_error_count": 2,
+       "reason": "",
+       "seconds": 2.2,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 4
+      },
+      "new_errors": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "line": 86,
+        "message": "PutMapping cannot be resolved to a type [library type used without an import]"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "line": 97,
+        "message": "GetMapping cannot be resolved to a type [library type used without an import]"
+       }
+      ],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "failed",
+     "summary": "JDT: 2 new compile error(s), first AccountResource.java:86 PutMapping cannot be resolved to a type [library type used without an import]."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G3"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G3."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/account/web/AccountResourceIntegrationTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/account/web/AccountResourceWithGitLabIntegrationTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [
+    {
+     "from": "AccountResource.deleteVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.deleteVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.getVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.getVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.createVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.createVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.updateProfilePicture",
+     "to": "AccountProfilePictureResource.updateProfilePicture"
+    },
+    {
+     "from": "AccountResource.removeProfilePicture",
+     "to": "AccountProfilePictureResource.removeProfilePicture"
+    }
+   ],
+   "n": 2,
+   "prompt_sha": "31cde6358ca545f6",
+   "source": "llm",
+   "summary": "Split AccountResource into three controllers: email/password/credentials, VCS access tokens, and profile picture; each has at most 3 services.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 42586,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 6108,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.146252
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java\n@@ -0,0 +1,80 @@\n+package de.tum.cit.aet.artemis.account.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.PostMapping;\n+import org.springframework.web.bind.annotation.RequestBody;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;\n+import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;\n+import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;\n+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+\n+/**\n+ * REST controller for revoking the credentials of the current user.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n+@RestController\n+@RequestMapping(\"api/account/\")\n+public class AccountCredentialRevocationResource {\n+\n+    private static final String ENTITY_NAME = \"user\";\n+\n+    private static final Logger log = LoggerFactory.getLogger(AccountCredentialRevocationResource.class);\n+\n+    private final UserRepository userRepository;\n+\n+    private final AccountCredentialRevocationService accountCredentialRevocationService;\n+\n+    private final AccountSecurityNotificationService accountSecurityNotificationService;\n+\n+    public AccountCredentialRevocationResource(UserRepository userRepository, AccountCredentialRevocationService accountCredentialRevocationService,\n+            AccountSecurityNotificationService accountSecurityNotificationService) {\n+        this.userRepository = userRepository;\n+        this.accountCredentialRevocationService = accountCredentialRevocationService;\n+        this.accountSecurityNotificationService = accountSecurityNotificationService;\n+    }\n+\n+    /**\n+     * {@code POST /account/revoke-credentials} : revokes the selected credentials of the current user, without changing their password.\n+     * <p>\n+     * Deliberately available to external users as well. They cannot change their password here at all -- it lives in their identity provider -- so tying revocation to a\n+     * password change left them with no way to withdraw a passkey, SSH key or access token in one step; they had to delete each one individually across three settings\n+     * pages. The credentials being revoked are stored by Artemis either way, so who owns the password does not change what can be revoked.\n+     * <p>\n+     * Guarded like the per-credential delete endpoints it replaces in bulk ({@code DELETE passkey/{id}}, {@code DELETE user-vcs-access-token},\n+     * {@code DELETE public-keys/{id}}), which require a session and nothing more. This endpoint therefore grants nobody a capability they did not already have; it only\n+     * saves the owner from doing it one credential at a time.\n+     *\n+     * @param choice which credential types to revoke\n+     * @return the ResponseEntity with status 200 (OK) when the selected credentials have been revoked\n+     * @throws BadRequestAlertException {@code 400 (Bad Request)} if the request selects no credential type\n+     */\n+    @PostMapping(\"revoke-credentials\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<Void> revokeCredentials(@RequestBody CredentialRevocationChoiceDTO choice) {\n+        if (!choice.revokesAnything()) {\n+            throw new BadRequestAlertException(\"At least one credential type must be selected for revocation\", ENTITY_NAME, \"noCredentialTypeSelected\");\n+        }\n+        User user = userRepository.getUser();\n+        log.info(\"REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}\", user.getLogin(), choice.passkeys(), choice.sshKeys(),\n+                choice.vcsAccessTokens());\n+        accountCredentialRevocationService.revokeSelectedCredentials(user, choice, \"revoked by the user\");\n+        accountSecurityNotificationService.credentialsRevoked(user, choice);\n+        return ResponseEntity.ok().build();\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java\n@@ -0,0 +1,111 @@\n+package de.tum.cit.aet.artemis.account.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import java.nio.file.Path;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.DeleteMapping;\n+import org.springframework.web.bind.annotation.PutMapping;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RequestPart;\n+import org.springframework.web.bind.annotation.RestController;\n+import org.springframework.web.multipart.MultipartFile;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.FilePathType;\n+import de.tum.cit.aet.artemis.core.dto.UserDTO;\n+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.service.FileService;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.core.util.FilePathConverter;\n+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n+import de.tum.cit.aet.artemis.core.util.FileUtil;\n+\n+/**\n+ * REST controller for the profile picture of the current user.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n+@RestController\n+@RequestMapping(\"api/account/\")\n+public class AccountProfilePictureResource {\n+\n+    private static final String ENTITY_NAME = \"user\";\n+\n+    private static final Logger log = LoggerFactory.getLogger(AccountProfilePictureResource.class);\n+\n+    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n+\n+    private final UserRepository userRepository;\n+\n+    private final FileService fileService;\n+\n+    public AccountProfilePictureResource(UserRepository userRepository, FileService fileService) {\n+        this.userRepository = userRepository;\n+        this.fileService = fileService;\n+    }\n+\n+    /**\n+     * PUT profile-picture : upload a profile picture\n+     *\n+     * @param file the image file that is being uploaded\n+     * @return the ResponseEntity with status 200 (OK) and with body of current user\n+     */\n+    @PutMapping(\"profile-picture\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n+        log.debug(\"REST request to update profile picture for logged-in user\");\n+        String contentType = file.getContentType();\n+\n+        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n+        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n+            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n+                    \"profilePictureFileFormatNotSupported\", true);\n+        }\n+        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n+            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n+        }\n+\n+        User user = userRepository.getUser();\n+        Path basePath = FilePathConverter.getProfilePictureFilePath();\n+\n+        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n+\n+        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n+        if (user.getImageUrl() != null) {\n+            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n+        }\n+\n+        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n+        String filename = savePath.getFileName().toString();\n+        userRepository.updateUserImageUrl(user.getId(), filename);\n+        user.setImageUrl(filename);\n+        return ResponseEntity.ok(new UserDTO(user));\n+    }\n+\n+    /**\n+     * DELETE profile-picture : remove current users profile picture\n+     *\n+     * @return the ResponseEntity with status 200 (OK)\n+     */\n+    @DeleteMapping(\"profile-picture\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<Void> removeProfilePicture() {\n+        log.debug(\"REST request to remove profile picture for logged-in user\");\n+        User user = userRepository.getUser();\n+        if (user.getImageUrl() != null) {\n+            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n+            userRepository.updateUserImageUrl(user.getId(), null);\n+        }\n+        return ResponseEntity.ok().build();\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java\n@@ -2,12 +2,8 @@\n \n import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n \n-import java.nio.file.Path;\n-\n import jakarta.validation.Valid;\n \n-import org.slf4j.Logger;\n-import org.slf4j.LoggerFactory;\n import org.springframework.context.annotation.Lazy;\n import org.springframework.context.annotation.Profile;\n import org.springframework.http.ResponseEntity;\n@@ -17,40 +13,24 @@\n import org.springframework.web.bind.annotation.PutMapping;\n import org.springframework.web.bind.annotation.RequestBody;\n import org.springframework.web.bind.annotation.RequestMapping;\n-import org.springframework.web.bind.annotation.RequestParam;\n-import org.springframework.web.bind.annotation.RequestPart;\n import org.springframework.web.bind.annotation.RestController;\n-import org.springframework.web.multipart.MultipartFile;\n \n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.dto.BasicInformationUpdateResultDTO;\n import de.tum.cit.aet.artemis.account.dto.PendingEmailChangeDTO;\n import de.tum.cit.aet.artemis.account.repository.UserRepository;\n-import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;\n-import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;\n import de.tum.cit.aet.artemis.account.service.AccountService;\n import de.tum.cit.aet.artemis.account.service.EmailChangeService;\n-import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;\n import de.tum.cit.aet.artemis.account.service.user.UserService;\n-import de.tum.cit.aet.artemis.core.FilePathType;\n-import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;\n import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;\n import de.tum.cit.aet.artemis.core.dto.UserDTO;\n import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n import de.tum.cit.aet.artemis.core.exception.EmailAlreadyUsedException;\n import de.tum.cit.aet.artemis.core.exception.PasswordViolatesRequirementsException;\n-import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\n-import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\n import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n-import de.tum.cit.aet.artemis.core.service.FileService;\n-import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\n import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n-import de.tum.cit.aet.artemis.core.util.FilePathConverter;\n-import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n-import de.tum.cit.aet.artemis.core.util.FileUtil;\n-import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n \n /**\n  * REST controller for managing the current user's account.\n@@ -64,43 +44,18 @@\n \n     public static final String ENTITY_NAME = \"user\";\n \n-    private static final Logger log = LoggerFactory.getLogger(AccountResource.class);\n-\n     private final UserRepository userRepository;\n-\n-    private final UserVcsAccessTokenService userVcsAccessTokenService;\n-\n-    private final UserAiPreferenceService userAiPreferenceService;\n \n     private final UserService userService;\n \n     private final AccountService accountService;\n \n-    private final FileService fileService;\n-\n-    private final AccountCredentialRevocationService accountCredentialRevocationService;\n-\n-    private final AccountSecurityNotificationService accountSecurityNotificationService;\n-\n-    private final SessionFreshnessService sessionFreshnessService;\n-\n     private final EmailChangeService emailChangeService;\n \n-    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n-\n-    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,\n-            AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,\n-            UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,\n-            EmailChangeService emailChangeService) {\n+    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, EmailChangeService emailChangeService) {\n         this.userRepository = userRepository;\n-        this.userAiPreferenceService = userAiPreferenceService;\n-        this.userVcsAccessTokenService = userVcsAccessTokenService;\n         this.userService = userService;\n         this.accountService = accountService;\n-        this.fileService = fileService;\n-        this.accountCredentialRevocationService = accountCredentialRevocationService;\n-        this.accountSecurityNotificationService = accountSecurityNotificationService;\n-        this.sessionFreshnessService = sessionFreshnessService;\n         this.emailChangeService = emailChangeService;\n     }\n \n@@ -178,146 +133,4 @@\n \n         return ResponseEntity.ok().build();\n     }\n-\n-    /**\n-     * {@code POST /account/revoke-credentials} : revokes the selected credentials of the current user, without changing their password.\n-     * <p>\n-     * Deliberately available to external users as well. They cannot change their password here at all -- it lives in their identity provider -- so tying revocation to a\n-     * password change left them with no way to withdraw a passkey, SSH key or access token in one step; they had to delete each one individually across three settings\n-     * pages. The credentials being revoked are stored by Artemis either way, so who owns the password does not change what can be revoked.\n-     * <p>\n-     * Guarded like the per-credential delete endpoints it replaces in bulk ({@code DELETE passkey/{id}}, {@code DELETE user-vcs-access-token},\n-     * {@code DELETE public-keys/{id}}), which require a session and nothing more. This endpoint therefore grants nobody a capability they did not already have; it only\n-     * saves the owner from doing it one credential at a time.\n-     *\n-     * @param choice which credential types to revoke\n-     * @return the ResponseEntity with status 200 (OK) when the selected credentials have been revoked\n-     * @throws BadRequestAlertException {@code 400 (Bad Request)} if the request selects no credential type\n-     */\n-    @PostMapping(\"revoke-credentials\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<Void> revokeCredentials(@RequestBody CredentialRevocationChoiceDTO choice) {\n-        if (!choice.revokesAnything()) {\n-            throw new BadRequestAlertException(\"At least one credential type must be selected for revocation\", ENTITY_NAME, \"noCredentialTypeSelected\");\n-        }\n-        User user = userRepository.getUser();\n-        log.info(\"REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}\", user.getLogin(), choice.passkeys(), choice.sshKeys(),\n-                choice.vcsAccessTokens());\n-        accountCredentialRevocationService.revokeSelectedCredentials(user, choice, \"revoked by the user\");\n-        accountSecurityNotificationService.credentialsRevoked(user, choice);\n-        return ResponseEntity.ok().build();\n-    }\n-\n-    /**\n-     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n-     * cannot be created any more; the access tokens of a single participation or repository replace it.\n-     *\n-     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @DeleteMapping(\"user-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<Void> deleteVcsAccessToken() {\n-        User user = userRepository.getUser();\n-        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n-        userVcsAccessTokenService.revoke(user.getId());\n-        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n-        return ResponseEntity.ok().build();\n-    }\n-\n-    /**\n-     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n-     *\n-     * @param participationId the participation for which the access token should be fetched\n-     *\n-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n-     *         credentials of the account last changed\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @GetMapping(\"participation-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    @AllowedTools(ToolTokenType.SCORPIO)\n-    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n-        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n-        sessionFreshnessService.requireCurrentSession();\n-        User user = userRepository.getUser();\n-\n-        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n-        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n-    }\n-\n-    /**\n-     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n-     *\n-     * @param participationId the participation for which the access token should be fetched\n-     *\n-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n-     *         credentials of the account last changed\n-     */\n-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n-    @PutMapping(\"participation-vcs-access-token\")\n-    @EnforceAtLeastStudent\n-    @AllowedTools(ToolTokenType.SCORPIO)\n-    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n-        sessionFreshnessService.requireCurrentSession();\n-        User user = userRepository.getUser();\n-\n-        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n-        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n-    }\n-\n-    /**\n-     * PUT profile-picture : upload a profile picture\n-     *\n-     * @param file the image file that is being uploaded\n-     * @return the ResponseEntity with status 200 (OK) and with body of current user\n-     */\n-    @PutMapping(\"profile-picture\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n-        log.debug(\"REST request to update profile picture for logged-in user\");\n-        String contentType = file.getContentType();\n-\n-        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n-        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n-            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n-                    \"profilePictureFileFormatNotSupported\", true);\n-        }\n-        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n-            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n-        }\n-\n-        User user = userRepository.getUser();\n-        Path basePath = FilePathConverter.getProfilePictureFilePath();\n-\n-        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n-\n-        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n-        if (user.getImageUrl() != null) {\n-            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n-        }\n-\n-        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n-        String filename = savePath.getFileName().toString();\n-        userRepository.updateUserImageUrl(user.getId(), filename);\n-        user.setImageUrl(filename);\n-        return ResponseEntity.ok(new UserDTO(user));\n-    }\n-\n-    /**\n-     * DELETE profile-picture : remove current users profile picture\n-     *\n-     * @return the ResponseEntity with status 200 (OK)\n-     */\n-    @DeleteMapping(\"profile-picture\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<Void> removeProfilePicture() {\n-        log.debug(\"REST request to remove profile picture for logged-in user\");\n-        User user = userRepository.getUser();\n-        if (user.getImageUrl() != null) {\n-            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n-            userRepository.updateUserImageUrl(user.getId(), null);\n-        }\n-        return ResponseEntity.ok().build();\n-    }\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java\n@@ -0,0 +1,113 @@\n+package de.tum.cit.aet.artemis.account.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.DeleteMapping;\n+import org.springframework.web.bind.annotation.GetMapping;\n+import org.springframework.web.bind.annotation.PutMapping;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RequestParam;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.service.user.UserService;\n+import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\n+import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n+\n+/**\n+ * REST controller for the VCS access tokens of the current user.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n+@RestController\n+@RequestMapping(\"api/account/\")\n+public class AccountVcsAccessTokenResource {\n+\n+    private static final Logger log = LoggerFactory.getLogger(AccountVcsAccessTokenResource.class);\n+\n+    private final UserRepository userRepository;\n+\n+    private final UserVcsAccessTokenService userVcsAccessTokenService;\n+\n+    private final UserService userService;\n+\n+    private final SessionFreshnessService sessionFreshnessService;\n+\n+    public AccountVcsAccessTokenResource(UserRepository userRepository, UserVcsAccessTokenService userVcsAccessTokenService, UserService userService,\n+            SessionFreshnessService sessionFreshnessService) {\n+        this.userRepository = userRepository;\n+        this.userVcsAccessTokenService = userVcsAccessTokenService;\n+        this.userService = userService;\n+        this.sessionFreshnessService = sessionFreshnessService;\n+    }\n+\n+    /**\n+     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n+     * cannot be created any more; the access tokens of a single participation or repository replace it.\n+     *\n+     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @DeleteMapping(\"user-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<Void> deleteVcsAccessToken() {\n+        User user = userRepository.getUser();\n+        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n+        userVcsAccessTokenService.revoke(user.getId());\n+        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n+        return ResponseEntity.ok().build();\n+    }\n+\n+    /**\n+     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n+     *\n+     * @param participationId the participation for which the access token should be fetched\n+     *\n+     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n+     *         credentials of the account last changed\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @GetMapping(\"participation-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    @AllowedTools(ToolTokenType.SCORPIO)\n+    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n+        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n+        sessionFreshnessService.requireCurrentSession();\n+        User user = userRepository.getUser();\n+\n+        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n+        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n+    }\n+\n+    /**\n+     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n+     *\n+     * @param participationId the participation for which the access token should be fetched\n+     *\n+     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n+     *         credentials of the account last changed\n+     */\n+    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n+    @PutMapping(\"participation-vcs-access-token\")\n+    @EnforceAtLeastStudent\n+    @AllowedTools(ToolTokenType.SCORPIO)\n+    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n+        sessionFreshnessService.requireCurrentSession();\n+        User user = userRepository.getUser();\n+\n+        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n+        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n+    }\n+}\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PutMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RequestParam;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.account.service.user.UserService;\nimport de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;\nimport de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.service.SessionFreshnessService;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;\n\n/**\n * REST controller for the VCS access tokens of the current user.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n@RestController\n@RequestMapping(\"api/account/\")\npublic class AccountVcsAccessTokenResource {\n\n    private static final Logger log = LoggerFactory.getLogger(AccountVcsAccessTokenResource.class);\n\n    private final UserRepository userRepository;\n\n    private final UserVcsAccessTokenService userVcsAccessTokenService;\n\n    private final UserService userService;\n\n    private final SessionFreshnessService sessionFreshnessService;\n\n    public AccountVcsAccessTokenResource(UserRepository userRepository, UserVcsAccessTokenService userVcsAccessTokenService, UserService userService,\n            SessionFreshnessService sessionFreshnessService) {\n        this.userRepository = userRepository;\n        this.userVcsAccessTokenService = userVcsAccessTokenService;\n        this.userService = userService;\n        this.sessionFreshnessService = sessionFreshnessService;\n    }\n\n    /**\n     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and\n     * cannot be created any more; the access tokens of a single participation or repository replace it.\n     *\n     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @DeleteMapping(\"user-vcs-access-token\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<Void> deleteVcsAccessToken() {\n        User user = userRepository.getUser();\n        log.debug(\"REST request to remove VCS access token key of user {}\", user.getLogin());\n        userVcsAccessTokenService.revoke(user.getId());\n        log.debug(\"Successfully deleted VCS access token of user {}\", user.getLogin());\n        return ResponseEntity.ok().build();\n    }\n\n    /**\n     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation\n     *\n     * @param participationId the participation for which the access token should be fetched\n     *\n     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n     *         credentials of the account last changed\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @GetMapping(\"participation-vcs-access-token\")\n    @EnforceAtLeastStudent\n    @AllowedTools(ToolTokenType.SCORPIO)\n    public ResponseEntity<String> getVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n        // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.\n        sessionFreshnessService.requireCurrentSession();\n        User user = userRepository.getUser();\n\n        log.debug(\"REST request to get VCS access token of user {} for participation {}\", user.getLogin(), participationId);\n        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n    }\n\n    /**\n     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation\n     *\n     * @param participationId the participation for which the access token should be fetched\n     *\n     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the\n     *         credentials of the account last changed\n     */\n    @FeatureUsage(UserFeature.GIT_CREDENTIALS)\n    @PutMapping(\"participation-vcs-access-token\")\n    @EnforceAtLeastStudent\n    @AllowedTools(ToolTokenType.SCORPIO)\n    public ResponseEntity<String> createVcsAccessToken(@RequestParam(\"participationId\") Long participationId) {\n        sessionFreshnessService.requireCurrentSession();\n        User user = userRepository.getUser();\n\n        log.debug(\"REST request to create a new VCS access token for user {} for participation {}\", user.getLogin(), participationId);\n        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport java.nio.file.Path;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.PutMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RequestPart;\nimport org.springframework.web.bind.annotation.RestController;\nimport org.springframework.web.multipart.MultipartFile;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.FilePathType;\nimport de.tum.cit.aet.artemis.core.dto.UserDTO;\nimport de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.service.FileService;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.core.util.FilePathConverter;\nimport de.tum.cit.aet.artemis.core.util.FileSystemLocation;\nimport de.tum.cit.aet.artemis.core.util.FileUtil;\n\n/**\n * REST controller for the profile picture of the current user.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n@RestController\n@RequestMapping(\"api/account/\")\npublic class AccountProfilePictureResource {\n\n    private static final String ENTITY_NAME = \"user\";\n\n    private static final Logger log = LoggerFactory.getLogger(AccountProfilePictureResource.class);\n\n    private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;\n\n    private final UserRepository userRepository;\n\n    private final FileService fileService;\n\n    public AccountProfilePictureResource(UserRepository userRepository, FileService fileService) {\n        this.userRepository = userRepository;\n        this.fileService = fileService;\n    }\n\n    /**\n     * PUT profile-picture : upload a profile picture\n     *\n     * @param file the image file that is being uploaded\n     * @return the ResponseEntity with status 200 (OK) and with body of current user\n     */\n    @PutMapping(\"profile-picture\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {\n        log.debug(\"REST request to update profile picture for logged-in user\");\n        String contentType = file.getContentType();\n\n        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself\n        if (contentType == null || (!contentType.equals(\"image/png\") && !contentType.equals(\"image/jpeg\") && !contentType.equals(\"image/jpg\"))) {\n            throw new BadRequestAlertException(\"The file format is not supported, please make sure to upload a .png or .jpg file.\", ENTITY_NAME,\n                    \"profilePictureFileFormatNotSupported\", true);\n        }\n        else if (file.getSize() > Math.floor(MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES * 1024 * 1024)) {\n            throw new BadRequestAlertException(\"The filesize of your image is too big, please upload a smaller one.\", ENTITY_NAME, \"profilePictureFilesizeTooBig\", true);\n        }\n\n        User user = userRepository.getUser();\n        Path basePath = FilePathConverter.getProfilePictureFilePath();\n\n        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);\n\n        // Delete the previous picture only once the new one is stored, so a rejected upload keeps it\n        if (user.getImageUrl() != null) {\n            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n        }\n\n        // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().\n        String filename = savePath.getFileName().toString();\n        userRepository.updateUserImageUrl(user.getId(), filename);\n        user.setImageUrl(filename);\n        return ResponseEntity.ok(new UserDTO(user));\n    }\n\n    /**\n     * DELETE profile-picture : remove current users profile picture\n     *\n     * @return the ResponseEntity with status 200 (OK)\n     */\n    @DeleteMapping(\"profile-picture\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<Void> removeProfilePicture() {\n        log.debug(\"REST request to remove profile picture for logged-in user\");\n        User user = userRepository.getUser();\n        if (user.getImageUrl() != null) {\n            fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(user.getImageUrl()).path(), 0);\n            userRepository.updateUserImageUrl(user.getId(), null);\n        }\n        return ResponseEntity.ok().build();\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;\nimport de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;\nimport de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;\nimport de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n\n/**\n * REST controller for revoking the credentials of the current user.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@FeatureUsage(UserFeature.ACCOUNT_SETTINGS)\n@RestController\n@RequestMapping(\"api/account/\")\npublic class AccountCredentialRevocationResource {\n\n    private static final String ENTITY_NAME = \"user\";\n\n    private static final Logger log = LoggerFactory.getLogger(AccountCredentialRevocationResource.class);\n\n    private final UserRepository userRepository;\n\n    private final AccountCredentialRevocationService accountCredentialRevocationService;\n\n    private final AccountSecurityNotificationService accountSecurityNotificationService;\n\n    public AccountCredentialRevocationResource(UserRepository userRepository, AccountCredentialRevocationService accountCredentialRevocationService,\n            AccountSecurityNotificationService accountSecurityNotificationService) {\n        this.userRepository = userRepository;\n        this.accountCredentialRevocationService = accountCredentialRevocationService;\n        this.accountSecurityNotificationService = accountSecurityNotificationService;\n    }\n\n    /**\n     * {@code POST /account/revoke-credentials} : revokes the selected credentials of the current user, without changing their password.\n     * <p>\n     * Deliberately available to external users as well. They cannot change their password here at all -- it lives in their identity provider -- so tying revocation to a\n     * password change left them with no way to withdraw a passkey, SSH key or access token in one step; they had to delete each one individually across three settings\n     * pages. The credentials being revoked are stored by Artemis either way, so who owns the password does not change what can be revoked.\n     * <p>\n     * Guarded like the per-credential delete endpoints it replaces in bulk ({@code DELETE passkey/{id}}, {@code DELETE user-vcs-access-token},\n     * {@code DELETE public-keys/{id}}), which require a session and nothing more. This endpoint therefore grants nobody a capability they did not already have; it only\n     * saves the owner from doing it one credential at a time.\n     *\n     * @param choice which credential types to revoke\n     * @return the ResponseEntity with status 200 (OK) when the selected credentials have been revoked\n     * @throws BadRequestAlertException {@code 400 (Bad Request)} if the request selects no credential type\n     */\n    @PostMapping(\"revoke-credentials\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<Void> revokeCredentials(@RequestBody CredentialRevocationChoiceDTO choice) {\n        if (!choice.revokesAnything()) {\n            throw new BadRequestAlertException(\"At least one credential type must be selected for revocation\", ENTITY_NAME, \"noCredentialTypeSelected\");\n        }\n        User user = userRepository.getUser();\n        log.info(\"REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}\", user.getLogin(), choice.passkeys(), choice.sshKeys(),\n                choice.vcsAccessTokens());\n        accountCredentialRevocationService.revokeSelectedCredentials(user, choice, \"revoked by the user\");\n        accountSecurityNotificationService.credentialsRevoked(user, choice);\n        return ResponseEntity.ok().build();\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "revokeCredentials",
+     "op": "delete_method",
+     "start_line": 199
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "deleteVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 220
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "getVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 240
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "createVcsAccessToken",
+     "op": "delete_method",
+     "start_line": 261
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "updateProfilePicture",
+     "op": "delete_method",
+     "start_line": 277
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "removeProfilePicture",
+     "op": "delete_method",
+     "start_line": 314
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES",
+     "op": "delete_method",
+     "start_line": 89
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "log",
+     "op": "delete_method",
+     "start_line": 67
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "userVcsAccessTokenService",
+     "op": "delete_method",
+     "start_line": 71
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "userAiPreferenceService",
+     "op": "delete_method",
+     "start_line": 73
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "fileService",
+     "op": "delete_method",
+     "start_line": 79
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "accountCredentialRevocationService",
+     "op": "delete_method",
+     "start_line": 81
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "accountSecurityNotificationService",
+     "op": "delete_method",
+     "start_line": 83
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "sessionFreshnessService",
+     "op": "delete_method",
+     "start_line": 85
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "method": "AccountResource",
+     "new_source": "    public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, EmailChangeService emailChangeService) {\n        this.userRepository = userRepository;\n        this.userService = userService;\n        this.accountService = accountService;\n        this.emailChangeService = emailChangeService;\n    }",
+     "op": "replace_method",
+     "start_line": 91
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+     "imports": [
+      "java.nio.file.Path",
+      "org.slf4j.Logger",
+      "org.slf4j.LoggerFactory",
+      "org.springframework.web.bind.annotation.RequestParam",
+      "org.springframework.web.bind.annotation.RequestPart",
+      "org.springframework.web.multipart.MultipartFile",
+      "de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService",
+      "de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService",
+      "de.tum.cit.aet.artemis.account.service.UserAiPreferenceService",
+      "de.tum.cit.aet.artemis.core.FilePathType",
+      "de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO",
+      "de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools",
+      "de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType",
+      "de.tum.cit.aet.artemis.core.service.FileService",
+      "de.tum.cit.aet.artemis.core.service.SessionFreshnessService",
+      "de.tum.cit.aet.artemis.core.util.FilePathConverter",
+      "de.tum.cit.aet.artemis.core.util.FileSystemLocation",
+      "de.tum.cit.aet.artemis.core.util.FileUtil",
+      "de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService"
+     ],
+     "op": "remove_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 305,
+      "edits": 19,
+      "files": [
+       {
+        "added": 80,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 111,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "removed": 188,
+        "status": "modified"
+       },
+       {
+        "added": 113,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 188
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "19 edit(s) applied to 4 file(s) (+305 / -188 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountCredentialRevocationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountSecurityNotificationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/EmailChangeService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/UserAiPreferenceService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/SessionFreshnessService.java",
+       "src/main/java/de/tum/cit/aet/artemis/localvc/service/UserVcsAccessTokenService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/account/*",
+       "src/main/java/de/tum/cit/aet/artemis/account/service",
+       "src/main/java/de/tum/cit/aet/artemis/account/web"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 493,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java"
+      ],
+      "strategy": "split_controller"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "4 file(s), 493 changed lines, all inside the finding's allowed files (10 allowed, caps 12 files / 4 new / 1500 lines for split_controller)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "promiscuous_controller"
+      ],
+      "lead": [
+       "promiscuous_controller",
+       "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java"
+      ],
+      "measured": {
+       "after": 5,
+       "before": 11,
+       "metric": "routes"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the promiscuous_controller: routes 11 -> 5, and no new promiscuous_controller appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 37,
+       "calls_removed": 37,
+       "ccn_after": 25,
+       "ccn_before": 22,
+       "ccn_delta_max": 13,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 18,
+       "literals_removed": 18,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 3
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 18/18 removed string literals and 37/37 removed call names reappear; complexity 22 -> 25 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 11,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 11,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+        "security": 11
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+        "security": 0
+       }
+      ],
+      "moved": 6
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "11 endpoint(s) exist exactly once after the patch (6 moved to another file) with their annotations, signatures and guards; 11 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 126,
+       "errors_before": 84,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 7,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 8,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 16,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 17,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 35,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 36,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 38,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 39,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+         "line": 44,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 7,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 8,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 9,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 10,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 11,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 12,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 13,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 14,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 16,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 38,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 39,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 41,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+         "line": 42,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 5,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 6,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 7,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 8,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 9,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 10,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 11,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 12,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 13,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 14,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 31,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 32,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 34,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 35,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+         "line": 38,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        }
+       ],
+       "excused_count": 42,
+       "jdt_seconds": {
+        "after": 0.57,
+        "before": 1.51
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 2.2,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 5
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 5 unit(s) before and after: 0 new errors (84 before, 126 after, excused 40); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 3.5,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 4 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/account/web/AccountResourceIntegrationTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/account/web/AccountResourceWithGitLabIntegrationTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [
+    {
+     "from": "AccountResource.revokeCredentials",
+     "to": "AccountCredentialRevocationResource.revokeCredentials"
+    },
+    {
+     "from": "AccountResource.deleteVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.deleteVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.getVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.getVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.createVcsAccessToken",
+     "to": "AccountVcsAccessTokenResource.createVcsAccessToken"
+    },
+    {
+     "from": "AccountResource.updateProfilePicture",
+     "to": "AccountProfilePictureResource.updateProfilePicture"
+    },
+    {
+     "from": "AccountResource.removeProfilePicture",
+     "to": "AccountProfilePictureResource.removeProfilePicture"
+    }
+   ],
+   "n": 3,
+   "prompt_sha": "3a6d467e8eb3dbbd",
+   "source": "llm",
+   "summary": "Split AccountResource into four controllers (account/email/password, VCS tokens, profile picture, credential revocation), each with at most 3 injected services and unchanged routes.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 48975,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 9471,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.19266
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 3,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 134059,
+  "tokens_out": 17206,
+  "usd": 0.440178
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+  "id": "file:ad44dc23",
+  "kind": "promiscuous_controller",
+  "position": 4,
+  "title": "AccountResource.java: promiscuous controller, hidden coupling"
+ },
+ "fix": "split_controller",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 5,
+  "before": 11,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "promiscuous_controller"
+  ],
+  "metric": "routes",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 80,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountCredentialRevocationResource.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 111,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountProfilePictureResource.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+    "removed": 188,
+    "status": "modified"
+   },
+   {
+    "added": 113,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountVcsAccessTokenResource.java",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "0dc3382f32a4c67c8d5748bb2367c5bb3f1a5c1f90539dac54e83a59bf6dc9ad"
+ },
+ "predicted": null,
+ "proof_hash": "5f77fb1b6a708c7d",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.13,
+   "G2": 0.012,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 2.219,
+   "G6": 0.014,
+   "G7": 0.01,
+   "G8": 3.477,
+   "reanalyze": 1.399
+  },
+  "seconds": 98.026
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

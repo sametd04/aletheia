@@ -1,0 +1,1334 @@
+{
+ "accepted_attempt": null,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java b/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java\n@@ -0,0 +1,242 @@\n+package de.tum.cit.aet.artemis.core.service;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import java.nio.file.Files;\n+import java.nio.file.Path;\n+import java.util.List;\n+import java.util.Optional;\n+import java.util.Set;\n+\n+import org.apache.commons.lang3.StringUtils;\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.stereotype.Service;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n+import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;\n+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n+import de.tum.cit.aet.artemis.core.security.Role;\n+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n+import de.tum.cit.aet.artemis.core.util.FileUtil;\n+import de.tum.cit.aet.artemis.course.domain.Course;\n+import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;\n+import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n+import de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\n+import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\n+import de.tum.cit.aet.artemis.lecture.domain.Attachment;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\n+import de.tum.cit.aet.artemis.lecture.domain.Lecture;\n+import de.tum.cit.aet.artemis.lecture.domain.Slide;\n+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\n+import de.tum.cit.aet.artemis.quiz.domain.DragItem;\n+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n+\n+/**\n+ * Business logic behind the file endpoints: access checks and resolution of the files to serve.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@Service\n+public class FileAccessService {\n+\n+    private static final Logger log = LoggerFactory.getLogger(FileAccessService.class);\n+\n+    /**\n+     * Outcome of merging the PDF attachments of a lecture.\n+     */\n+    public enum MergeStatus {\n+        NOT_FOUND, MERGE_FAILED, MERGED\n+    }\n+\n+    /**\n+     * Result of merging the PDF attachments of a lecture.\n+     *\n+     * @param status  the outcome\n+     * @param content the merged file, only set if merged\n+     */\n+    public record MergedPdfResult(MergeStatus status, byte[] content) {\n+    }\n+\n+    private final UserRepository userRepository;\n+\n+    private final QuizQuestionRepository quizQuestionRepository;\n+\n+    private final AuthorizationCheckService authorizationCheckService;\n+\n+    private final Optional<ExamAccessApi> examAccessApi;\n+\n+    private final Optional<FileUploadApi> fileUploadApi;\n+\n+    private final Optional<LectureRepositoryApi> lectureRepositoryApi;\n+\n+    private final Optional<LectureUnitApi> lectureUnitApi;\n+\n+    private final Optional<LectureAttachmentApi> lectureAttachmentApi;\n+\n+    public FileAccessService(UserRepository userRepository, QuizQuestionRepository quizQuestionRepository, AuthorizationCheckService authorizationCheckService,\n+            Optional<ExamAccessApi> examAccessApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureRepositoryApi> lectureRepositoryApi,\n+            Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n+        this.userRepository = userRepository;\n+        this.quizQuestionRepository = quizQuestionRepository;\n+        this.authorizationCheckService = authorizationCheckService;\n+        this.examAccessApi = examAccessApi;\n+        this.fileUploadApi = fileUploadApi;\n+        this.lectureRepositoryApi = lectureRepositoryApi;\n+        this.lectureUnitApi = lectureUnitApi;\n+        this.lectureAttachmentApi = lectureAttachmentApi;\n+    }\n+\n+    /**\n+     * Checks whether the pictures of a drag and drop question are available to the user.\n+     *\n+     * @param question the drag and drop question\n+     * @param course   the course of the quiz\n+     * @param user     the current user, loaded with its course roles\n+     * @throws AccessForbiddenException if the pictures are not available yet for the user\n+     */\n+    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n+        var exercise = question.getExercise();\n+        if (exercise.isExamExercise()) {\n+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n+        }\n+        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n+        }\n+        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"The quiz is not released yet\");\n+        }\n+    }\n+\n+    /**\n+     * Checks access and resolves the picture path of a drag item.\n+     *\n+     * @param questionId  the id of the question\n+     * @param dragItemId  the id of the drag item\n+     * @return the path of the picture file\n+     */\n+    public Path getDragItemFilePath(Long questionId, Long dragItemId) {\n+        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n+        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n+        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n+        DragItem dragItem = question.findDragItemById(dragItemId);\n+        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n+        if (pictureFilePath == null) {\n+            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n+        }\n+        return new FileSystemLocation.DragItem(pictureFilePath).path();\n+    }\n+\n+    /**\n+     * Checks access and resolves the file of a file upload submission.\n+     *\n+     * @param exerciseId   the id of the exercise\n+     * @param submissionId the id of the submission\n+     * @return the path of the file, or empty if the request is invalid (bad request)\n+     */\n+    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId) {\n+        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n+        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n+        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n+\n+        // check if the participation is a StudentParticipation before the following cast\n+        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n+            return Optional.empty();\n+        }\n+        // user or team members that submitted the exercise\n+        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n+        if (usersOfTheSubmission.isEmpty()) {\n+            return Optional.empty();\n+        }\n+\n+        User requestingUser = userRepository.getUserWithAuthorities();\n+        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n+        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n+    }\n+\n+    /**\n+     * Validates the slide and resolves its image path.\n+     *\n+     * @param slide           the slide\n+     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n+     * @return the path of the slide image\n+     */\n+    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n+        if (slide.getHidden() != null) {\n+            throw new AccessForbiddenException(\"Slide is hidden\");\n+        }\n+\n+        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n+        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n+        if (!filename.endsWith(\".png\")) {\n+            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n+        }\n+\n+        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n+    }\n+\n+    /**\n+     * Merges the PDF attachments of a lecture the user may see.\n+     *\n+     * @param lectureId the id of the lecture\n+     * @return the merge result\n+     */\n+    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId) {\n+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n+        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n+        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n+\n+        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n+        Lecture lecture = api.findByIdElseThrow(lectureId);\n+\n+        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n+\n+        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n+        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n+                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n+                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n+                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n+                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n+\n+        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n+\n+        // Modified to use studentVersion if available\n+        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n+            Attachment attachment = unit.getAttachment();\n+            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n+            if (attachment.getStudentVersion() != null) {\n+                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n+            }\n+            return attachment.fileLocation().orElseThrow().path();\n+        }).toList();\n+\n+        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n+            return new MergedPdfResult(MergeStatus.NOT_FOUND, null);\n+        }\n+\n+        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n+        if (file.isEmpty()) {\n+            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n+            return new MergedPdfResult(MergeStatus.MERGE_FAILED, null);\n+        }\n+\n+        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n+        return new MergedPdfResult(MergeStatus.MERGED, file.get());\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n@@ -56,6 +56,7 @@\n import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;\n import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUnit.EnforceAtLeastTutorInLectureUnit;\n import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\n+import de.tum.cit.aet.artemis.core.service.FileAccessService;\n import de.tum.cit.aet.artemis.core.service.FileService;\n import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;\n@@ -106,6 +107,8 @@\n \n     private static final CacheControl CONVERSATION_FILE_CACHE_CONTROL = CacheControl.maxAge(Duration.ofDays(DAYS_TO_CACHE)).cachePrivate();\n \n+    private final FileAccessService fileAccessService;\n+\n     private enum AttachmentCachePolicy {\n \n         NONE, PRIVATE_ONE_DAY;\n@@ -154,7 +157,7 @@\n     public FileResource(FileUploadService fileUploadService, AuthorizationCheckService authorizationCheckService, FileService fileService, FileDownloadService fileDownloadService,\n             Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureAttachmentApi> lectureAttachmentApi,\n             Optional<SlideApi> slideApi, UserRepository userRepository, Optional<ExamUserApi> examUserApi, QuizQuestionRepository quizQuestionRepository,\n-            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi) {\n+            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi, FileAccessService fileAccessService) {\n         this.fileUploadService = fileUploadService;\n         this.fileService = fileService;\n         this.fileDownloadService = fileDownloadService;\n@@ -169,6 +172,7 @@\n         this.courseRepository = courseRepository;\n         this.lectureUnitApi = lectureUnitApi;\n         this.fileUploadApi = fileUploadApi;\n+        this.fileAccessService = fileAccessService;\n     }\n \n     /**\n@@ -276,16 +280,7 @@\n      * @throws AccessForbiddenException if the pictures are not available yet for the user\n      */\n     private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n-        var exercise = question.getExercise();\n-        if (exercise.isExamExercise()) {\n-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n-        }\n-        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n-        }\n-        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"The quiz is not released yet\");\n-        }\n+        fileAccessService.checkQuizPicturesAvailableElseThrow(question, course, user);\n     }\n \n     /**\n@@ -329,15 +324,7 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n         log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n-        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n-        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n-        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n-        DragItem dragItem = question.findDragItemById(dragItemId);\n-        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n-        if (pictureFilePath == null) {\n-            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n-        }\n-        return responseEntityForFilePath(new FileSystemLocation.DragItem(pictureFilePath).path());\n+        return responseEntityForFilePath(fileAccessService.getDragItemFilePath(questionId, dragItemId));\n     }\n \n     /**\n@@ -353,27 +340,11 @@\n     public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n         log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n \n-        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n-        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n-        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n-\n-        // check if the participation is a StudentParticipation before the following cast\n-        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n+        Optional<Path> path = fileAccessService.getFileUploadSubmissionPath(exerciseId, submissionId);\n+        if (path.isEmpty()) {\n             return ResponseEntity.badRequest().build();\n         }\n-        // user or team members that submitted the exercise\n-        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n-        if (usersOfTheSubmission.isEmpty()) {\n-            return ResponseEntity.badRequest().build();\n-        }\n-\n-        User requestingUser = userRepository.getUserWithAuthorities();\n-        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n-        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path(), false);\n+        return buildFileResponse(path.get(), false);\n     }\n \n     /**\n@@ -516,47 +487,14 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n         log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n-        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n-        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n-        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n-\n-        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n-        Lecture lecture = api.findByIdElseThrow(lectureId);\n-\n-        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n-\n-        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n-        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n-        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n-                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n-                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n-                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n-                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n-\n-        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n-\n-        // Modified to use studentVersion if available\n-        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n-            Attachment attachment = unit.getAttachment();\n-            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n-            if (attachment.getStudentVersion() != null) {\n-                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n-            }\n-            return attachment.fileLocation().orElseThrow().path();\n-        }).toList();\n-\n-        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n+        FileAccessService.MergedPdfResult result = fileAccessService.mergeLecturePdfAttachments(lectureId);\n+        if (result.status() == FileAccessService.MergeStatus.NOT_FOUND) {\n             return ResponseEntity.notFound().build();\n         }\n-\n-        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n-        if (file.isEmpty()) {\n-            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n+        if (result.status() == FileAccessService.MergeStatus.MERGE_FAILED) {\n             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();\n         }\n-\n-        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());\n+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n     }\n \n     /**\n@@ -662,17 +600,7 @@\n      * @return The requested file, 403 if the logged-in user is not allowed to access it, or 404 if the file doesn't exist\n      */\n     private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n-        if (slide.getHidden() != null) {\n-            throw new AccessForbiddenException(\"Slide is hidden\");\n-        }\n-\n-        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n-        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n-        if (!filename.endsWith(\".png\")) {\n-            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path(), false);\n+        return buildFileResponse(fileAccessService.getSlideFilePath(slide, slideIdOrNumber), false);\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.core.service;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.List;\nimport java.util.Optional;\nimport java.util.Set;\n\nimport org.apache.commons.lang3.StringUtils;\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.stereotype.Service;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\nimport de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;\nimport de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\nimport de.tum.cit.aet.artemis.core.security.Role;\nimport de.tum.cit.aet.artemis.core.util.FileSystemLocation;\nimport de.tum.cit.aet.artemis.core.util.FileUtil;\nimport de.tum.cit.aet.artemis.course.domain.Course;\nimport de.tum.cit.aet.artemis.exam.api.ExamAccessApi;\nimport de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\nimport de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\nimport de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\nimport de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\nimport de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\nimport de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\nimport de.tum.cit.aet.artemis.lecture.domain.Attachment;\nimport de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\nimport de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\nimport de.tum.cit.aet.artemis.lecture.domain.Lecture;\nimport de.tum.cit.aet.artemis.lecture.domain.Slide;\nimport de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\nimport de.tum.cit.aet.artemis.quiz.domain.DragItem;\nimport de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n\n/**\n * Business logic behind the file endpoints: access checks and resolution of the files to serve.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@Service\npublic class FileAccessService {\n\n    private static final Logger log = LoggerFactory.getLogger(FileAccessService.class);\n\n    /**\n     * Outcome of merging the PDF attachments of a lecture.\n     */\n    public enum MergeStatus {\n        NOT_FOUND, MERGE_FAILED, MERGED\n    }\n\n    /**\n     * Result of merging the PDF attachments of a lecture.\n     *\n     * @param status  the outcome\n     * @param content the merged file, only set if merged\n     */\n    public record MergedPdfResult(MergeStatus status, byte[] content) {\n    }\n\n    private final UserRepository userRepository;\n\n    private final QuizQuestionRepository quizQuestionRepository;\n\n    private final AuthorizationCheckService authorizationCheckService;\n\n    private final Optional<ExamAccessApi> examAccessApi;\n\n    private final Optional<FileUploadApi> fileUploadApi;\n\n    private final Optional<LectureRepositoryApi> lectureRepositoryApi;\n\n    private final Optional<LectureUnitApi> lectureUnitApi;\n\n    private final Optional<LectureAttachmentApi> lectureAttachmentApi;\n\n    public FileAccessService(UserRepository userRepository, QuizQuestionRepository quizQuestionRepository, AuthorizationCheckService authorizationCheckService,\n            Optional<ExamAccessApi> examAccessApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureRepositoryApi> lectureRepositoryApi,\n            Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n        this.userRepository = userRepository;\n        this.quizQuestionRepository = quizQuestionRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.examAccessApi = examAccessApi;\n        this.fileUploadApi = fileUploadApi;\n        this.lectureRepositoryApi = lectureRepositoryApi;\n        this.lectureUnitApi = lectureUnitApi;\n        this.lectureAttachmentApi = lectureAttachmentApi;\n    }\n\n    /**\n     * Checks whether the pictures of a drag and drop question are available to the user.\n     *\n     * @param question the drag and drop question\n     * @param course   the course of the quiz\n     * @param user     the current user, loaded with its course roles\n     * @throws AccessForbiddenException if the pictures are not available yet for the user\n     */\n    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n        var exercise = question.getExercise();\n        if (exercise.isExamExercise()) {\n            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n        }\n        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n        }\n        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n            throw new AccessForbiddenException(\"The quiz is not released yet\");\n        }\n    }\n\n    /**\n     * Checks access and resolves the picture path of a drag item.\n     *\n     * @param questionId  the id of the question\n     * @param dragItemId  the id of the drag item\n     * @return the path of the picture file\n     */\n    public Path getDragItemFilePath(Long questionId, Long dragItemId) {\n        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n        DragItem dragItem = question.findDragItemById(dragItemId);\n        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n        if (pictureFilePath == null) {\n            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n        }\n        return new FileSystemLocation.DragItem(pictureFilePath).path();\n    }\n\n    /**\n     * Checks access and resolves the file of a file upload submission.\n     *\n     * @param exerciseId   the id of the exercise\n     * @param submissionId the id of the submission\n     * @return the path of the file, or empty if the request is invalid (bad request)\n     */\n    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId) {\n        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n\n        // check if the participation is a StudentParticipation before the following cast\n        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n            return Optional.empty();\n        }\n        // user or team members that submitted the exercise\n        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n        if (usersOfTheSubmission.isEmpty()) {\n            return Optional.empty();\n        }\n\n        User requestingUser = userRepository.getUserWithAuthorities();\n        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n            throw new AccessForbiddenException();\n        }\n\n        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n    }\n\n    /**\n     * Validates the slide and resolves its image path.\n     *\n     * @param slide           the slide\n     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n     * @return the path of the slide image\n     */\n    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n        if (slide.getHidden() != null) {\n            throw new AccessForbiddenException(\"Slide is hidden\");\n        }\n\n        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n        if (!filename.endsWith(\".png\")) {\n            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n        }\n\n        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n    }\n\n    /**\n     * Merges the PDF attachments of a lecture the user may see.\n     *\n     * @param lectureId the id of the lecture\n     * @return the merge result\n     */\n    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId) {\n        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n\n        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n        Lecture lecture = api.findByIdElseThrow(lectureId);\n\n        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n\n        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n\n        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n\n        // Modified to use studentVersion if available\n        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n            Attachment attachment = unit.getAttachment();\n            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n            if (attachment.getStudentVersion() != null) {\n                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n            }\n            return attachment.fileLocation().orElseThrow().path();\n        }).toList();\n\n        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n            return new MergedPdfResult(MergeStatus.NOT_FOUND, null);\n        }\n\n        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n        if (file.isEmpty()) {\n            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n            return new MergedPdfResult(MergeStatus.MERGE_FAILED, null);\n        }\n\n        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n        return new MergedPdfResult(MergeStatus.MERGED, file.get());\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.core.service.FileAccessService"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "op": "add_members",
+     "position": "fields",
+     "source": "private final FileAccessService fileAccessService;"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "FileResource",
+     "new_source": "public FileResource(FileUploadService fileUploadService, AuthorizationCheckService authorizationCheckService, FileService fileService, FileDownloadService fileDownloadService,\n            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureAttachmentApi> lectureAttachmentApi,\n            Optional<SlideApi> slideApi, UserRepository userRepository, Optional<ExamUserApi> examUserApi, QuizQuestionRepository quizQuestionRepository,\n            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi, FileAccessService fileAccessService) {\n        this.fileUploadService = fileUploadService;\n        this.fileService = fileService;\n        this.fileDownloadService = fileDownloadService;\n        this.lectureRepositoryApi = lectureRepositoryApi;\n        this.lectureAttachmentApi = lectureAttachmentApi;\n        this.slideApi = slideApi;\n        this.userRepository = userRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.examUserApi = examUserApi;\n        this.examAccessApi = examAccessApi;\n        this.quizQuestionRepository = quizQuestionRepository;\n        this.courseRepository = courseRepository;\n        this.lectureUnitApi = lectureUnitApi;\n        this.fileUploadApi = fileUploadApi;\n        this.fileAccessService = fileAccessService;\n    }",
+     "op": "replace_method",
+     "start_line": 154
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "checkQuizPicturesAvailableElseThrow",
+     "new_source": "private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n        fileAccessService.checkQuizPicturesAvailableElseThrow(question, course, user);\n    }",
+     "op": "replace_method",
+     "start_line": 278
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getDragItemFile",
+     "new_source": "public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n        log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n        return responseEntityForFilePath(fileAccessService.getDragItemFilePath(questionId, dragItemId));\n    }",
+     "op": "replace_method",
+     "start_line": 330
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getFileUploadSubmission",
+     "new_source": "public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n        log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n\n        Optional<Path> path = fileAccessService.getFileUploadSubmissionPath(exerciseId, submissionId);\n        if (path.isEmpty()) {\n            return ResponseEntity.badRequest().build();\n        }\n        return buildFileResponse(path.get(), false);\n    }",
+     "op": "replace_method",
+     "start_line": 353
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getLecturePdfAttachmentsMerged",
+     "new_source": "public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n        log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n        FileAccessService.MergedPdfResult result = fileAccessService.mergeLecturePdfAttachments(lectureId);\n        if (result.status() == FileAccessService.MergeStatus.NOT_FOUND) {\n            return ResponseEntity.notFound().build();\n        }\n        if (result.status() == FileAccessService.MergeStatus.MERGE_FAILED) {\n            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();\n        }\n        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n    }",
+     "op": "replace_method",
+     "start_line": 517
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getSlideResponse",
+     "new_source": "private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n        return buildFileResponse(fileAccessService.getSlideFilePath(slide, slideIdOrNumber), false);\n    }",
+     "op": "replace_method",
+     "start_line": 664
+    }
+   ],
+   "error": null,
+   "failed_gate": "G3",
+   "gates": [
+    {
+     "evidence": {
+      "added": 257,
+      "edits": 9,
+      "files": [
+       {
+        "added": 242,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 15,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "removed": 87,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 87
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "9 edit(s) applied to 2 file(s) (+257 / -87 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileDownloadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileUploadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/core/*",
+       "src/main/java/de/tum/cit/aet/artemis/core/service",
+       "src/main/java/de/tum/cit/aet/artemis/core/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 344,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 344 changed lines, all inside the finding's allowed files (5 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "brain_controller",
+       "promiscuous_controller",
+       "god_class"
+      ],
+      "detectors_cleared": [],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "measured": {
+       "after": 75,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 45,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "failed",
+     "summary": "The brain_controller finding is still there after the patch: WMC 92 -> 75 (bar 46.5)."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [
+       {
+        "after": 52,
+        "before": 51,
+        "field": "fan_out",
+        "key": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "kind": "god_class"
+       },
+       {
+        "after": 5,
+        "before": 4,
+        "field": "services",
+        "key": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "kind": "promiscuous_controller"
+       }
+      ],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 26,
+        "before": 0,
+        "headroom": 21,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "failed",
+     "summary": "god_class on FileResource.java gets worse: fan_out 51 -> 52."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 60,
+       "calls_removed": 60,
+       "ccn_after": 101,
+       "ccn_before": 92,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 10,
+       "literals_removed": 10,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      },
+      "offending": {
+       "file": "",
+       "line": 0,
+       "text": "",
+       "why": "Complexity over the changed files goes 92 -> 101 (+9; allowed -2..+7): code was added, not moved."
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "failed",
+     "summary": "Complexity over the changed files goes 92 -> 101 (+9; allowed -2..+7): code was added, not moved."
+    },
+    {
+     "evidence": {
+      "endpoints": 18,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 18,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "security": 18
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "18 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 18 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 238,
+       "errors_before": 228,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+         "line": 51,
+         "message": "Service cannot be resolved to a type",
+         "reason": "Service is imported from library org.springframework.stereotype (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 19,
+         "message": "The import org.apache.commons.lang3 cannot be resolved",
+         "reason": "library import org.apache.commons.lang3 (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 21,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 22,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 37,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 38,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 39,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 97,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 98,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 104,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 909,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        }
+       ],
+       "excused_count": 11,
+       "jdt_seconds": {
+        "after": 0.56,
+        "before": 1.08
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 1.7,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 2
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 2 unit(s) before and after: 0 new errors (228 before, 238 after, excused 11); import rule passed."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G3"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G3."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "FileResource.checkQuizPicturesAvailableElseThrow",
+     "to": "FileAccessService.checkQuizPicturesAvailableElseThrow"
+    },
+    {
+     "from": "FileResource.getDragItemFile",
+     "to": "FileAccessService.getDragItemFilePath"
+    },
+    {
+     "from": "FileResource.getFileUploadSubmission",
+     "to": "FileAccessService.getFileUploadSubmissionPath"
+    },
+    {
+     "from": "FileResource.getLecturePdfAttachmentsMerged",
+     "to": "FileAccessService.mergeLecturePdfAttachments"
+    },
+    {
+     "from": "FileResource.getSlideResponse",
+     "to": "FileAccessService.getSlideFilePath"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "ef0fd8985c9f73a6",
+   "source": "llm",
+   "summary": "Move the quiz-picture access check, the drag-item path lookup, the file-upload-submission authorization, the slide path validation and the PDF merging logic into a new FileAccessService (not FileService, which also has a no-arg constructor used by the entities). The controller keeps only the HTTP responses. This is partial: the controller's WMC drops by roughly 20, not the 46 required, and I did not reach wmc_must_reach.",
+   "usage": {
+    "cache_hit": true,
+    "input_tokens": 0,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 0,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.0
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java b/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java\n@@ -0,0 +1,249 @@\n+package de.tum.cit.aet.artemis.core.service;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import java.nio.file.Files;\n+import java.nio.file.Path;\n+import java.time.Duration;\n+import java.util.List;\n+import java.util.Optional;\n+import java.util.Set;\n+\n+import org.apache.commons.lang3.StringUtils;\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.CacheControl;\n+import org.springframework.stereotype.Service;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n+import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;\n+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n+import de.tum.cit.aet.artemis.core.security.Role;\n+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n+import de.tum.cit.aet.artemis.core.util.FileUtil;\n+import de.tum.cit.aet.artemis.course.domain.Course;\n+import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;\n+import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n+import de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\n+import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\n+import de.tum.cit.aet.artemis.lecture.domain.Attachment;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\n+import de.tum.cit.aet.artemis.lecture.domain.Lecture;\n+import de.tum.cit.aet.artemis.lecture.domain.Slide;\n+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\n+import de.tum.cit.aet.artemis.quiz.domain.DragItem;\n+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n+\n+/**\n+ * Business logic behind the file endpoints: access checks and resolution of the files to serve.\n+ */\n+@Profile(PROFILE_CORE)\n+@Lazy\n+@Service\n+public class FileAccessService {\n+\n+    private static final Logger log = LoggerFactory.getLogger(FileAccessService.class);\n+\n+    private static final int DAYS_TO_CACHE = 1;\n+\n+    /**\n+     * Result of merging the PDF attachments of a lecture.\n+     *\n+     * @param statusCode the status to answer with if nothing was merged (404 or 500)\n+     * @param content    the merged file, or null if nothing was merged\n+     */\n+    public record MergedPdfResult(int statusCode, byte[] content) {\n+    }\n+\n+    private final UserRepository userRepository;\n+\n+    private final QuizQuestionRepository quizQuestionRepository;\n+\n+    private final AuthorizationCheckService authorizationCheckService;\n+\n+    private final Optional<ExamAccessApi> examAccessApi;\n+\n+    private final Optional<FileUploadApi> fileUploadApi;\n+\n+    private final Optional<LectureRepositoryApi> lectureRepositoryApi;\n+\n+    private final Optional<LectureUnitApi> lectureUnitApi;\n+\n+    private final Optional<LectureAttachmentApi> lectureAttachmentApi;\n+\n+    public FileAccessService(UserRepository userRepository, QuizQuestionRepository quizQuestionRepository, AuthorizationCheckService authorizationCheckService,\n+            Optional<ExamAccessApi> examAccessApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureRepositoryApi> lectureRepositoryApi,\n+            Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n+        this.userRepository = userRepository;\n+        this.quizQuestionRepository = quizQuestionRepository;\n+        this.authorizationCheckService = authorizationCheckService;\n+        this.examAccessApi = examAccessApi;\n+        this.fileUploadApi = fileUploadApi;\n+        this.lectureRepositoryApi = lectureRepositoryApi;\n+        this.lectureUnitApi = lectureUnitApi;\n+        this.lectureAttachmentApi = lectureAttachmentApi;\n+    }\n+\n+    /**\n+     * The cache control of an attachment response.\n+     *\n+     * @param privateOneDay true to cache privately for one day, false for no cache control\n+     * @return the cache control, if any\n+     */\n+    public static Optional<CacheControl> attachmentCacheControl(boolean privateOneDay) {\n+        return privateOneDay ? Optional.of(CacheControl.maxAge(Duration.ofDays(DAYS_TO_CACHE)).cachePrivate()) : Optional.empty();\n+    }\n+\n+    /**\n+     * Checks whether the pictures of a drag and drop question are available to the user.\n+     *\n+     * @param question the drag and drop question\n+     * @param course   the course of the quiz\n+     * @param user     the current user, loaded with its course roles\n+     * @throws AccessForbiddenException if the pictures are not available yet for the user\n+     */\n+    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n+        var exercise = question.getExercise();\n+        if (exercise.isExamExercise()) {\n+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n+        }\n+        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n+        }\n+        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"The quiz is not released yet\");\n+        }\n+    }\n+\n+    /**\n+     * Checks access and resolves the picture path of a drag item.\n+     *\n+     * @param questionId the id of the question\n+     * @param dragItemId the id of the drag item\n+     * @return the path of the picture file\n+     */\n+    public Path getDragItemFilePath(Long questionId, Long dragItemId) {\n+        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n+        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n+        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n+        DragItem dragItem = question.findDragItemById(dragItemId);\n+        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n+        if (pictureFilePath == null) {\n+            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n+        }\n+        return new FileSystemLocation.DragItem(pictureFilePath).path();\n+    }\n+\n+    /**\n+     * Checks access and resolves the file of a file upload submission.\n+     *\n+     * @param exerciseId   the id of the exercise\n+     * @param submissionId the id of the submission\n+     * @return the path of the file, or empty if the request is invalid (bad request)\n+     */\n+    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId) {\n+        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n+        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n+        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n+\n+        // check if the participation is a StudentParticipation before the following cast\n+        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n+            return Optional.empty();\n+        }\n+        // user or team members that submitted the exercise\n+        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n+        if (usersOfTheSubmission.isEmpty()) {\n+            return Optional.empty();\n+        }\n+\n+        User requestingUser = userRepository.getUserWithAuthorities();\n+        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n+        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n+    }\n+\n+    /**\n+     * Validates the slide and resolves its image path.\n+     *\n+     * @param slide           the slide\n+     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n+     * @return the path of the slide image\n+     */\n+    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n+        if (slide.getHidden() != null) {\n+            throw new AccessForbiddenException(\"Slide is hidden\");\n+        }\n+\n+        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n+        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n+        if (!filename.endsWith(\".png\")) {\n+            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n+        }\n+\n+        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n+    }\n+\n+    /**\n+     * Merges the PDF attachments of a lecture the user may see.\n+     *\n+     * @param lectureId the id of the lecture\n+     * @return the merge result\n+     */\n+    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId) {\n+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n+        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n+        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n+\n+        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n+        Lecture lecture = api.findByIdElseThrow(lectureId);\n+\n+        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n+\n+        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n+        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n+                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n+                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n+                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n+                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n+\n+        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n+\n+        // Modified to use studentVersion if available\n+        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n+            Attachment attachment = unit.getAttachment();\n+            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n+            if (attachment.getStudentVersion() != null) {\n+                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n+            }\n+            return attachment.fileLocation().orElseThrow().path();\n+        }).toList();\n+\n+        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n+            return new MergedPdfResult(404, null);\n+        }\n+\n+        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n+        if (file.isEmpty()) {\n+            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n+            return new MergedPdfResult(500, null);\n+        }\n+\n+        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n+        return new MergedPdfResult(200, file.get());\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n@@ -56,6 +56,7 @@\n import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;\n import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUnit.EnforceAtLeastTutorInLectureUnit;\n import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\n+import de.tum.cit.aet.artemis.core.service.FileAccessService;\n import de.tum.cit.aet.artemis.core.service.FileService;\n import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;\n@@ -72,22 +73,17 @@\n import de.tum.cit.aet.artemis.exam.api.ExamUserApi;\n import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\n import de.tum.cit.aet.artemis.exam.domain.ExamUser;\n-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\n-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n import de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\n import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\n import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\n import de.tum.cit.aet.artemis.lecture.api.SlideApi;\n import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\n import de.tum.cit.aet.artemis.lecture.domain.Attachment;\n-import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\n import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\n import de.tum.cit.aet.artemis.lecture.domain.Lecture;\n import de.tum.cit.aet.artemis.lecture.domain.Slide;\n import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\n-import de.tum.cit.aet.artemis.quiz.domain.DragItem;\n import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n \n /**\n@@ -106,15 +102,14 @@\n \n     private static final CacheControl CONVERSATION_FILE_CACHE_CONTROL = CacheControl.maxAge(Duration.ofDays(DAYS_TO_CACHE)).cachePrivate();\n \n+    private final FileAccessService fileAccessService;\n+\n     private enum AttachmentCachePolicy {\n \n         NONE, PRIVATE_ONE_DAY;\n \n         private Optional<CacheControl> cacheControl() {\n-            return switch (this) {\n-                case NONE -> Optional.empty();\n-                case PRIVATE_ONE_DAY -> Optional.of(CacheControl.maxAge(Duration.ofDays(DAYS_TO_CACHE)).cachePrivate());\n-            };\n+            return FileAccessService.attachmentCacheControl(this == PRIVATE_ONE_DAY);\n         }\n     }\n \n@@ -154,7 +149,7 @@\n     public FileResource(FileUploadService fileUploadService, AuthorizationCheckService authorizationCheckService, FileService fileService, FileDownloadService fileDownloadService,\n             Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureAttachmentApi> lectureAttachmentApi,\n             Optional<SlideApi> slideApi, UserRepository userRepository, Optional<ExamUserApi> examUserApi, QuizQuestionRepository quizQuestionRepository,\n-            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi) {\n+            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi, FileAccessService fileAccessService) {\n         this.fileUploadService = fileUploadService;\n         this.fileService = fileService;\n         this.fileDownloadService = fileDownloadService;\n@@ -169,6 +164,7 @@\n         this.courseRepository = courseRepository;\n         this.lectureUnitApi = lectureUnitApi;\n         this.fileUploadApi = fileUploadApi;\n+        this.fileAccessService = fileAccessService;\n     }\n \n     /**\n@@ -276,16 +272,7 @@\n      * @throws AccessForbiddenException if the pictures are not available yet for the user\n      */\n     private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n-        var exercise = question.getExercise();\n-        if (exercise.isExamExercise()) {\n-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n-        }\n-        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n-        }\n-        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"The quiz is not released yet\");\n-        }\n+        fileAccessService.checkQuizPicturesAvailableElseThrow(question, course, user);\n     }\n \n     /**\n@@ -329,15 +316,7 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n         log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n-        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n-        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n-        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n-        DragItem dragItem = question.findDragItemById(dragItemId);\n-        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n-        if (pictureFilePath == null) {\n-            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n-        }\n-        return responseEntityForFilePath(new FileSystemLocation.DragItem(pictureFilePath).path());\n+        return responseEntityForFilePath(fileAccessService.getDragItemFilePath(questionId, dragItemId));\n     }\n \n     /**\n@@ -352,28 +331,8 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n         log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n-\n-        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n-        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n-        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n-\n-        // check if the participation is a StudentParticipation before the following cast\n-        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n-            return ResponseEntity.badRequest().build();\n-        }\n-        // user or team members that submitted the exercise\n-        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n-        if (usersOfTheSubmission.isEmpty()) {\n-            return ResponseEntity.badRequest().build();\n-        }\n-\n-        User requestingUser = userRepository.getUserWithAuthorities();\n-        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n-        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path(), false);\n+        return fileAccessService.getFileUploadSubmissionPath(exerciseId, submissionId).map(path -> buildFileResponse(path, false))\n+                .orElseGet(() -> ResponseEntity.badRequest().<byte[]>build());\n     }\n \n     /**\n@@ -516,47 +475,9 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n         log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n-        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n-        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n-        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n-\n-        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n-        Lecture lecture = api.findByIdElseThrow(lectureId);\n-\n-        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n-\n-        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n-        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n-        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n-                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n-                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n-                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n-                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n-\n-        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n-\n-        // Modified to use studentVersion if available\n-        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n-            Attachment attachment = unit.getAttachment();\n-            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n-            if (attachment.getStudentVersion() != null) {\n-                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n-            }\n-            return attachment.fileLocation().orElseThrow().path();\n-        }).toList();\n-\n-        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n-            return ResponseEntity.notFound().build();\n-        }\n-\n-        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n-        if (file.isEmpty()) {\n-            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();\n-        }\n-\n-        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());\n+        FileAccessService.MergedPdfResult result = fileAccessService.mergeLecturePdfAttachments(lectureId);\n+        return result.content() == null ? ResponseEntity.status(result.statusCode()).<byte[]>build()\n+                : ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n     }\n \n     /**\n@@ -662,17 +583,7 @@\n      * @return The requested file, 403 if the logged-in user is not allowed to access it, or 404 if the file doesn't exist\n      */\n     private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n-        if (slide.getHidden() != null) {\n-            throw new AccessForbiddenException(\"Slide is hidden\");\n-        }\n-\n-        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n-        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n-        if (!filename.endsWith(\".png\")) {\n-            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path(), false);\n+        return buildFileResponse(fileAccessService.getSlideFilePath(slide, slideIdOrNumber), false);\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.core.service;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.time.Duration;\nimport java.util.List;\nimport java.util.Optional;\nimport java.util.Set;\n\nimport org.apache.commons.lang3.StringUtils;\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.CacheControl;\nimport org.springframework.stereotype.Service;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\nimport de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;\nimport de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\nimport de.tum.cit.aet.artemis.core.security.Role;\nimport de.tum.cit.aet.artemis.core.util.FileSystemLocation;\nimport de.tum.cit.aet.artemis.core.util.FileUtil;\nimport de.tum.cit.aet.artemis.course.domain.Course;\nimport de.tum.cit.aet.artemis.exam.api.ExamAccessApi;\nimport de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\nimport de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\nimport de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\nimport de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\nimport de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\nimport de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\nimport de.tum.cit.aet.artemis.lecture.domain.Attachment;\nimport de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\nimport de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\nimport de.tum.cit.aet.artemis.lecture.domain.Lecture;\nimport de.tum.cit.aet.artemis.lecture.domain.Slide;\nimport de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\nimport de.tum.cit.aet.artemis.quiz.domain.DragItem;\nimport de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n\n/**\n * Business logic behind the file endpoints: access checks and resolution of the files to serve.\n */\n@Profile(PROFILE_CORE)\n@Lazy\n@Service\npublic class FileAccessService {\n\n    private static final Logger log = LoggerFactory.getLogger(FileAccessService.class);\n\n    private static final int DAYS_TO_CACHE = 1;\n\n    /**\n     * Result of merging the PDF attachments of a lecture.\n     *\n     * @param statusCode the status to answer with if nothing was merged (404 or 500)\n     * @param content    the merged file, or null if nothing was merged\n     */\n    public record MergedPdfResult(int statusCode, byte[] content) {\n    }\n\n    private final UserRepository userRepository;\n\n    private final QuizQuestionRepository quizQuestionRepository;\n\n    private final AuthorizationCheckService authorizationCheckService;\n\n    private final Optional<ExamAccessApi> examAccessApi;\n\n    private final Optional<FileUploadApi> fileUploadApi;\n\n    private final Optional<LectureRepositoryApi> lectureRepositoryApi;\n\n    private final Optional<LectureUnitApi> lectureUnitApi;\n\n    private final Optional<LectureAttachmentApi> lectureAttachmentApi;\n\n    public FileAccessService(UserRepository userRepository, QuizQuestionRepository quizQuestionRepository, AuthorizationCheckService authorizationCheckService,\n            Optional<ExamAccessApi> examAccessApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureRepositoryApi> lectureRepositoryApi,\n            Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n        this.userRepository = userRepository;\n        this.quizQuestionRepository = quizQuestionRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.examAccessApi = examAccessApi;\n        this.fileUploadApi = fileUploadApi;\n        this.lectureRepositoryApi = lectureRepositoryApi;\n        this.lectureUnitApi = lectureUnitApi;\n        this.lectureAttachmentApi = lectureAttachmentApi;\n    }\n\n    /**\n     * The cache control of an attachment response.\n     *\n     * @param privateOneDay true to cache privately for one day, false for no cache control\n     * @return the cache control, if any\n     */\n    public static Optional<CacheControl> attachmentCacheControl(boolean privateOneDay) {\n        return privateOneDay ? Optional.of(CacheControl.maxAge(Duration.ofDays(DAYS_TO_CACHE)).cachePrivate()) : Optional.empty();\n    }\n\n    /**\n     * Checks whether the pictures of a drag and drop question are available to the user.\n     *\n     * @param question the drag and drop question\n     * @param course   the course of the quiz\n     * @param user     the current user, loaded with its course roles\n     * @throws AccessForbiddenException if the pictures are not available yet for the user\n     */\n    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n        var exercise = question.getExercise();\n        if (exercise.isExamExercise()) {\n            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n        }\n        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n        }\n        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n            throw new AccessForbiddenException(\"The quiz is not released yet\");\n        }\n    }\n\n    /**\n     * Checks access and resolves the picture path of a drag item.\n     *\n     * @param questionId the id of the question\n     * @param dragItemId the id of the drag item\n     * @return the path of the picture file\n     */\n    public Path getDragItemFilePath(Long questionId, Long dragItemId) {\n        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n        DragItem dragItem = question.findDragItemById(dragItemId);\n        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n        if (pictureFilePath == null) {\n            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n        }\n        return new FileSystemLocation.DragItem(pictureFilePath).path();\n    }\n\n    /**\n     * Checks access and resolves the file of a file upload submission.\n     *\n     * @param exerciseId   the id of the exercise\n     * @param submissionId the id of the submission\n     * @return the path of the file, or empty if the request is invalid (bad request)\n     */\n    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId) {\n        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n\n        // check if the participation is a StudentParticipation before the following cast\n        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n            return Optional.empty();\n        }\n        // user or team members that submitted the exercise\n        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n        if (usersOfTheSubmission.isEmpty()) {\n            return Optional.empty();\n        }\n\n        User requestingUser = userRepository.getUserWithAuthorities();\n        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n            throw new AccessForbiddenException();\n        }\n\n        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n    }\n\n    /**\n     * Validates the slide and resolves its image path.\n     *\n     * @param slide           the slide\n     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n     * @return the path of the slide image\n     */\n    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n        if (slide.getHidden() != null) {\n            throw new AccessForbiddenException(\"Slide is hidden\");\n        }\n\n        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n        if (!filename.endsWith(\".png\")) {\n            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n        }\n\n        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n    }\n\n    /**\n     * Merges the PDF attachments of a lecture the user may see.\n     *\n     * @param lectureId the id of the lecture\n     * @return the merge result\n     */\n    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId) {\n        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n\n        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n        Lecture lecture = api.findByIdElseThrow(lectureId);\n\n        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n\n        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n\n        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n\n        // Modified to use studentVersion if available\n        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n            Attachment attachment = unit.getAttachment();\n            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n            if (attachment.getStudentVersion() != null) {\n                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n            }\n            return attachment.fileLocation().orElseThrow().path();\n        }).toList();\n\n        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n            return new MergedPdfResult(404, null);\n        }\n\n        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n        if (file.isEmpty()) {\n            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n            return new MergedPdfResult(500, null);\n        }\n\n        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n        return new MergedPdfResult(200, file.get());\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.core.service.FileAccessService"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise",
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.quiz.domain.DragItem",
+      "de.tum.cit.aet.artemis.lecture.domain.AttachmentType"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "op": "add_members",
+     "position": "fields",
+     "source": "private final FileAccessService fileAccessService;"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "cacheControl",
+     "new_source": "private Optional<CacheControl> cacheControl() {\n            return FileAccessService.attachmentCacheControl(this == PRIVATE_ONE_DAY);\n        }",
+     "op": "replace_method",
+     "start_line": 113
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "FileResource",
+     "new_source": "public FileResource(FileUploadService fileUploadService, AuthorizationCheckService authorizationCheckService, FileService fileService, FileDownloadService fileDownloadService,\n            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureAttachmentApi> lectureAttachmentApi,\n            Optional<SlideApi> slideApi, UserRepository userRepository, Optional<ExamUserApi> examUserApi, QuizQuestionRepository quizQuestionRepository,\n            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi, FileAccessService fileAccessService) {\n        this.fileUploadService = fileUploadService;\n        this.fileService = fileService;\n        this.fileDownloadService = fileDownloadService;\n        this.lectureRepositoryApi = lectureRepositoryApi;\n        this.lectureAttachmentApi = lectureAttachmentApi;\n        this.slideApi = slideApi;\n        this.userRepository = userRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.examUserApi = examUserApi;\n        this.examAccessApi = examAccessApi;\n        this.quizQuestionRepository = quizQuestionRepository;\n        this.courseRepository = courseRepository;\n        this.lectureUnitApi = lectureUnitApi;\n        this.fileUploadApi = fileUploadApi;\n        this.fileAccessService = fileAccessService;\n    }",
+     "op": "replace_method",
+     "start_line": 154
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "checkQuizPicturesAvailableElseThrow",
+     "new_source": "private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n        fileAccessService.checkQuizPicturesAvailableElseThrow(question, course, user);\n    }",
+     "op": "replace_method",
+     "start_line": 278
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getDragItemFile",
+     "new_source": "public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n        log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n        return responseEntityForFilePath(fileAccessService.getDragItemFilePath(questionId, dragItemId));\n    }",
+     "op": "replace_method",
+     "start_line": 330
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getFileUploadSubmission",
+     "new_source": "public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n        log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n        return fileAccessService.getFileUploadSubmissionPath(exerciseId, submissionId).map(path -> buildFileResponse(path, false))\n                .orElseGet(() -> ResponseEntity.badRequest().<byte[]>build());\n    }",
+     "op": "replace_method",
+     "start_line": 353
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getLecturePdfAttachmentsMerged",
+     "new_source": "public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n        log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n        FileAccessService.MergedPdfResult result = fileAccessService.mergeLecturePdfAttachments(lectureId);\n        return result.content() == null ? ResponseEntity.status(result.statusCode()).<byte[]>build()\n                : ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n    }",
+     "op": "replace_method",
+     "start_line": 517
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getSlideResponse",
+     "new_source": "private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n        return buildFileResponse(fileAccessService.getSlideFilePath(slide, slideIdOrNumber), false);\n    }",
+     "op": "replace_method",
+     "start_line": 664
+    }
+   ],
+   "error": null,
+   "failed_gate": "G3",
+   "gates": [
+    {
+     "evidence": {
+      "added": 263,
+      "edits": 11,
+      "files": [
+       {
+        "added": 249,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 14,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "removed": 103,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 103
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "11 edit(s) applied to 2 file(s) (+263 / -103 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileDownloadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileUploadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/core/*",
+       "src/main/java/de/tum/cit/aet/artemis/core/service",
+       "src/main/java/de/tum/cit/aet/artemis/core/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 366,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 366 changed lines, all inside the finding's allowed files (5 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "brain_controller",
+       "promiscuous_controller",
+       "god_class"
+      ],
+      "detectors_cleared": [],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "measured": {
+       "after": 71,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 45,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "failed",
+     "summary": "The brain_controller finding is still there after the patch: WMC 92 -> 71 (bar 46.5)."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [
+       {
+        "after": 5,
+        "before": 4,
+        "field": "services",
+        "key": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "kind": "promiscuous_controller"
+       }
+      ],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 28,
+        "before": 0,
+        "headroom": 19,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "failed",
+     "summary": "promiscuous_controller on FileResource.java gets worse: services 4 -> 5."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 67,
+       "calls_removed": 67,
+       "ccn_after": 99,
+       "ccn_before": 92,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 10,
+       "literals_removed": 10,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 10/10 removed string literals and 67/67 removed call names reappear; complexity 92 -> 99 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 18,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 18,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "security": 18
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "18 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 18 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 239,
+       "errors_before": 228,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileAccessService.java",
+         "line": 53,
+         "message": "Service cannot be resolved to a type",
+         "reason": "Service is imported from library org.springframework.stereotype (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 19,
+         "message": "The import org.apache.commons.lang3 cannot be resolved",
+         "reason": "library import org.apache.commons.lang3 (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 21,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 22,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 36,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 37,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 38,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 39,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 92,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 93,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 99,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 112,
+         "message": "The method attachmentCacheControl(boolean) from the type FileAccessService refers to the missing type CacheControl",
+         "reason": "CacheControl is a library type (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 789,
+         "message": "CacheControl cannot be resolved to a type",
+         "reason": "CacheControl is imported from library org.springframework.http (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+         "line": 892,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        }
+       ],
+       "excused_count": 14,
+       "jdt_seconds": {
+        "after": 0.56,
+        "before": 1.07
+       },
+       "new_error_count": 1,
+       "reason": "",
+       "seconds": 1.7,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 2
+      },
+      "new_errors": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "line": 334,
+        "message": "Cannot infer type argument(s) for <U> map(Function<? super T,? extends U>)"
+       }
+      ],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "failed",
+     "summary": "JDT: 1 new compile error(s), first FileResource.java:334 Cannot infer type argument(s) for <U> map(Function<? super T,? extends U>)."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G3"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G3."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "FileResource.checkQuizPicturesAvailableElseThrow",
+     "to": "FileAccessService.checkQuizPicturesAvailableElseThrow"
+    },
+    {
+     "from": "FileResource.getDragItemFile",
+     "to": "FileAccessService.getDragItemFilePath"
+    },
+    {
+     "from": "FileResource.getFileUploadSubmission",
+     "to": "FileAccessService.getFileUploadSubmissionPath"
+    },
+    {
+     "from": "FileResource.getLecturePdfAttachmentsMerged",
+     "to": "FileAccessService.mergeLecturePdfAttachments"
+    },
+    {
+     "from": "FileResource.getSlideResponse",
+     "to": "FileAccessService.getSlideFilePath"
+    },
+    {
+     "from": "FileResource.cacheControl",
+     "to": "FileAccessService.attachmentCacheControl"
+    }
+   ],
+   "n": 2,
+   "prompt_sha": "ddbdff8bd855a90f",
+   "source": "llm",
+   "summary": "Move the drag-item, file-upload-submission, slide and merged-PDF logic and the cache-control policy into a new FileAccessService, and slim the controller methods down to HTTP mapping.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 29797,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 13371,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.193304
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java b/src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java\n@@ -7,6 +7,8 @@\n import java.nio.file.Files;\n import java.nio.file.NoSuchFileException;\n import java.nio.file.Path;\n+import java.util.List;\n+import java.util.Optional;\n import java.util.Set;\n import java.util.concurrent.ConcurrentHashMap;\n import java.util.concurrent.Executors;\n@@ -17,6 +19,7 @@\n \n import org.apache.commons.io.FileUtils;\n import org.apache.commons.io.IOExceptionList;\n+import org.apache.commons.lang3.StringUtils;\n import org.jspecify.annotations.NonNull;\n import org.jspecify.annotations.Nullable;\n import org.slf4j.Logger;\n@@ -28,7 +31,34 @@\n import org.springframework.context.annotation.Profile;\n import org.springframework.stereotype.Service;\n \n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n+import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;\n+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n+import de.tum.cit.aet.artemis.core.security.Role;\n import de.tum.cit.aet.artemis.core.service.cache.PerNodeCacheEvictionService;\n+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;\n+import de.tum.cit.aet.artemis.core.util.FileUtil;\n+import de.tum.cit.aet.artemis.course.domain.Course;\n+import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;\n+import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n+import de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\n+import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\n+import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\n+import de.tum.cit.aet.artemis.lecture.domain.Attachment;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\n+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\n+import de.tum.cit.aet.artemis.lecture.domain.Lecture;\n+import de.tum.cit.aet.artemis.lecture.domain.Slide;\n+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\n+import de.tum.cit.aet.artemis.quiz.domain.DragItem;\n+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n \n @Profile(PROFILE_CORE)\n @Lazy\n@@ -283,4 +313,172 @@\n         return temporaryDirectory;\n     }\n \n+    /**\n+     * Result of merging the PDF attachments of a lecture.\n+     *\n+     * @param statusCode the status to answer with if nothing was merged (404 or 500), 200 otherwise\n+     * @param content    the merged file, or null if nothing was merged\n+     */\n+    public record MergedPdfResult(int statusCode, byte[] content) {\n+    }\n+\n+    /**\n+     * Checks whether the pictures of a drag and drop question are available to the user.\n+     *\n+     * @param question                the drag and drop question\n+     * @param course                  the course of the quiz\n+     * @param user                    the current user, loaded with its course roles\n+     * @param examAccessApi           the exam access api\n+     * @param authorizationCheckService the authorization check service\n+     * @throws AccessForbiddenException if the pictures are not available yet for the user\n+     */\n+    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user, Optional<ExamAccessApi> examAccessApi,\n+            AuthorizationCheckService authorizationCheckService) {\n+        var exercise = question.getExercise();\n+        if (exercise.isExamExercise()) {\n+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n+        }\n+        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n+        }\n+        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n+            throw new AccessForbiddenException(\"The quiz is not released yet\");\n+        }\n+    }\n+\n+    /**\n+     * Checks access and resolves the picture path of a drag item.\n+     *\n+     * @param questionId                the id of the question\n+     * @param dragItemId                the id of the drag item\n+     * @param quizQuestionRepository    the quiz question repository\n+     * @param userRepository            the user repository\n+     * @param examAccessApi             the exam access api\n+     * @param authorizationCheckService the authorization check service\n+     * @return the path of the picture file\n+     */\n+    public Path getDragItemFilePath(Long questionId, Long dragItemId, QuizQuestionRepository quizQuestionRepository, UserRepository userRepository,\n+            Optional<ExamAccessApi> examAccessApi, AuthorizationCheckService authorizationCheckService) {\n+        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n+        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n+        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities(), examAccessApi, authorizationCheckService);\n+        DragItem dragItem = question.findDragItemById(dragItemId);\n+        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n+        if (pictureFilePath == null) {\n+            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n+        }\n+        return new FileSystemLocation.DragItem(pictureFilePath).path();\n+    }\n+\n+    /**\n+     * Checks access and resolves the file of a file upload submission.\n+     *\n+     * @param exerciseId                the id of the exercise\n+     * @param submissionId              the id of the submission\n+     * @param fileUploadApi             the file upload api\n+     * @param userRepository            the user repository\n+     * @param authorizationCheckService the authorization check service\n+     * @return the path of the file, or empty if the request is invalid (bad request)\n+     */\n+    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId, Optional<FileUploadApi> fileUploadApi, UserRepository userRepository,\n+            AuthorizationCheckService authorizationCheckService) {\n+        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n+        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n+        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n+\n+        // check if the participation is a StudentParticipation before the following cast\n+        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n+            return Optional.empty();\n+        }\n+        // user or team members that submitted the exercise\n+        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n+        if (usersOfTheSubmission.isEmpty()) {\n+            return Optional.empty();\n+        }\n+\n+        User requestingUser = userRepository.getUserWithAuthorities();\n+        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n+        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n+    }\n+\n+    /**\n+     * Validates the slide and resolves its image path.\n+     *\n+     * @param slide           the slide\n+     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n+     * @return the path of the slide image\n+     */\n+    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n+        if (slide.getHidden() != null) {\n+            throw new AccessForbiddenException(\"Slide is hidden\");\n+        }\n+\n+        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n+        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n+        if (!filename.endsWith(\".png\")) {\n+            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n+        }\n+\n+        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n+    }\n+\n+    /**\n+     * Merges the PDF attachments of a lecture the user may see.\n+     *\n+     * @param lectureId                 the id of the lecture\n+     * @param userRepository            the user repository\n+     * @param authorizationCheckService the authorization check service\n+     * @param lectureRepositoryApi      the lecture repository api\n+     * @param lectureUnitApi            the lecture unit api\n+     * @param lectureAttachmentApi      the lecture attachment api\n+     * @return the merge result\n+     */\n+    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId, UserRepository userRepository, AuthorizationCheckService authorizationCheckService,\n+            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n+        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n+        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n+\n+        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n+        Lecture lecture = api.findByIdElseThrow(lectureId);\n+\n+        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n+\n+        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n+        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n+                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n+                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n+                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n+                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n+\n+        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n+\n+        // Modified to use studentVersion if available\n+        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n+            Attachment attachment = unit.getAttachment();\n+            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n+            if (attachment.getStudentVersion() != null) {\n+                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n+            }\n+            return attachment.fileLocation().orElseThrow().path();\n+        }).toList();\n+\n+        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n+            return new MergedPdfResult(404, null);\n+        }\n+\n+        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n+        if (file.isEmpty()) {\n+            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n+            return new MergedPdfResult(500, null);\n+        }\n+\n+        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n+        return new MergedPdfResult(200, file.get());\n+    }\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java\n@@ -72,22 +72,17 @@\n import de.tum.cit.aet.artemis.exam.api.ExamUserApi;\n import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;\n import de.tum.cit.aet.artemis.exam.domain.ExamUser;\n-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;\n-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n import de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi;\n import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;\n import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;\n import de.tum.cit.aet.artemis.lecture.api.SlideApi;\n import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;\n import de.tum.cit.aet.artemis.lecture.domain.Attachment;\n-import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;\n import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;\n import de.tum.cit.aet.artemis.lecture.domain.Lecture;\n import de.tum.cit.aet.artemis.lecture.domain.Slide;\n import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;\n-import de.tum.cit.aet.artemis.quiz.domain.DragItem;\n import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;\n \n /**\n@@ -276,16 +271,7 @@\n      * @throws AccessForbiddenException if the pictures are not available yet for the user\n      */\n     private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n-        var exercise = question.getExercise();\n-        if (exercise.isExamExercise()) {\n-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n-        }\n-        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n-        }\n-        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n-            throw new AccessForbiddenException(\"The quiz is not released yet\");\n-        }\n+        fileService.checkQuizPicturesAvailableElseThrow(question, course, user, examAccessApi, authorizationCheckService);\n     }\n \n     /**\n@@ -329,15 +315,7 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n         log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n-        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n-        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n-        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());\n-        DragItem dragItem = question.findDragItemById(dragItemId);\n-        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n-        if (pictureFilePath == null) {\n-            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n-        }\n-        return responseEntityForFilePath(new FileSystemLocation.DragItem(pictureFilePath).path());\n+        return responseEntityForFilePath(fileService.getDragItemFilePath(questionId, dragItemId, quizQuestionRepository, userRepository, examAccessApi, authorizationCheckService));\n     }\n \n     /**\n@@ -352,28 +330,8 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n         log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n-\n-        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n-        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n-        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n-\n-        // check if the participation is a StudentParticipation before the following cast\n-        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n-            return ResponseEntity.badRequest().build();\n-        }\n-        // user or team members that submitted the exercise\n-        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n-        if (usersOfTheSubmission.isEmpty()) {\n-            return ResponseEntity.badRequest().build();\n-        }\n-\n-        User requestingUser = userRepository.getUserWithAuthorities();\n-        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n-        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path(), false);\n+        Optional<Path> filePath = fileService.getFileUploadSubmissionPath(exerciseId, submissionId, fileUploadApi, userRepository, authorizationCheckService);\n+        return filePath.isPresent() ? buildFileResponse(filePath.get(), false) : ResponseEntity.badRequest().<byte[]>build();\n     }\n \n     /**\n@@ -516,47 +474,10 @@\n     @EnforceAtLeastStudent\n     public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n         log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n-        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n-        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n-        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n-\n-        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n-        Lecture lecture = api.findByIdElseThrow(lectureId);\n-\n-        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n-\n-        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n-        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n-        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n-                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n-                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n-                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n-                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n-\n-        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n-\n-        // Modified to use studentVersion if available\n-        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n-            Attachment attachment = unit.getAttachment();\n-            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n-            if (attachment.getStudentVersion() != null) {\n-                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n-            }\n-            return attachment.fileLocation().orElseThrow().path();\n-        }).toList();\n-\n-        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n-            return ResponseEntity.notFound().build();\n-        }\n-\n-        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n-        if (file.isEmpty()) {\n-            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();\n-        }\n-\n-        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());\n+        FileService.MergedPdfResult result = fileService.mergeLecturePdfAttachments(lectureId, userRepository, authorizationCheckService, lectureRepositoryApi, lectureUnitApi,\n+                lectureAttachmentApi);\n+        return result.content() == null ? ResponseEntity.status(result.statusCode()).<byte[]>build()\n+                : ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n     }\n \n     /**\n@@ -662,17 +583,7 @@\n      * @return The requested file, 403 if the logged-in user is not allowed to access it, or 404 if the file doesn't exist\n      */\n     private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n-        if (slide.getHidden() != null) {\n-            throw new AccessForbiddenException(\"Slide is hidden\");\n-        }\n-\n-        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n-        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n-        if (!filename.endsWith(\".png\")) {\n-            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n-        }\n-\n-        return buildFileResponse(new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path(), false);\n+        return buildFileResponse(fileService.getSlideFilePath(slide, slideIdOrNumber), false);\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+     "imports": [
+      "java.util.List",
+      "java.util.Optional",
+      "org.apache.commons.lang3.StringUtils",
+      "de.tum.cit.aet.artemis.account.domain.User",
+      "de.tum.cit.aet.artemis.account.repository.UserRepository",
+      "de.tum.cit.aet.artemis.core.exception.AccessForbiddenException",
+      "de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException",
+      "de.tum.cit.aet.artemis.core.exception.EntityNotFoundException",
+      "de.tum.cit.aet.artemis.core.security.Role",
+      "de.tum.cit.aet.artemis.core.util.FileSystemLocation",
+      "de.tum.cit.aet.artemis.core.util.FileUtil",
+      "de.tum.cit.aet.artemis.course.domain.Course",
+      "de.tum.cit.aet.artemis.exam.api.ExamAccessApi",
+      "de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.fileupload.api.FileUploadApi",
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise",
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission",
+      "de.tum.cit.aet.artemis.lecture.api.LectureAttachmentApi",
+      "de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi",
+      "de.tum.cit.aet.artemis.lecture.api.LectureUnitApi",
+      "de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException",
+      "de.tum.cit.aet.artemis.lecture.domain.Attachment",
+      "de.tum.cit.aet.artemis.lecture.domain.AttachmentType",
+      "de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit",
+      "de.tum.cit.aet.artemis.lecture.domain.Lecture",
+      "de.tum.cit.aet.artemis.lecture.domain.Slide",
+      "de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion",
+      "de.tum.cit.aet.artemis.quiz.domain.DragItem",
+      "de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+     "op": "add_members",
+     "position": "methods",
+     "source": "/**\n     * Result of merging the PDF attachments of a lecture.\n     *\n     * @param statusCode the status to answer with if nothing was merged (404 or 500), 200 otherwise\n     * @param content    the merged file, or null if nothing was merged\n     */\n    public record MergedPdfResult(int statusCode, byte[] content) {\n    }\n\n    /**\n     * Checks whether the pictures of a drag and drop question are available to the user.\n     *\n     * @param question                the drag and drop question\n     * @param course                  the course of the quiz\n     * @param user                    the current user, loaded with its course roles\n     * @param examAccessApi           the exam access api\n     * @param authorizationCheckService the authorization check service\n     * @throws AccessForbiddenException if the pictures are not available yet for the user\n     */\n    public void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user, Optional<ExamAccessApi> examAccessApi,\n            AuthorizationCheckService authorizationCheckService) {\n        var exercise = question.getExercise();\n        if (exercise.isExamExercise()) {\n            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);\n        }\n        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {\n            throw new AccessForbiddenException(\"You are not allowed to access this quiz\");\n        }\n        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {\n            throw new AccessForbiddenException(\"The quiz is not released yet\");\n        }\n    }\n\n    /**\n     * Checks access and resolves the picture path of a drag item.\n     *\n     * @param questionId                the id of the question\n     * @param dragItemId                the id of the drag item\n     * @param quizQuestionRepository    the quiz question repository\n     * @param userRepository            the user repository\n     * @param examAccessApi             the exam access api\n     * @param authorizationCheckService the authorization check service\n     * @return the path of the picture file\n     */\n    public Path getDragItemFilePath(Long questionId, Long dragItemId, QuizQuestionRepository quizQuestionRepository, UserRepository userRepository,\n            Optional<ExamAccessApi> examAccessApi, AuthorizationCheckService authorizationCheckService) {\n        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);\n        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();\n        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities(), examAccessApi, authorizationCheckService);\n        DragItem dragItem = question.findDragItemById(dragItemId);\n        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();\n        if (pictureFilePath == null) {\n            throw new EntityNotFoundException(\"Drag item \" + dragItemId + \" has no picture file\");\n        }\n        return new FileSystemLocation.DragItem(pictureFilePath).path();\n    }\n\n    /**\n     * Checks access and resolves the file of a file upload submission.\n     *\n     * @param exerciseId                the id of the exercise\n     * @param submissionId              the id of the submission\n     * @param fileUploadApi             the file upload api\n     * @param userRepository            the user repository\n     * @param authorizationCheckService the authorization check service\n     * @return the path of the file, or empty if the request is invalid (bad request)\n     */\n    public Optional<Path> getFileUploadSubmissionPath(Long exerciseId, Long submissionId, Optional<FileUploadApi> fileUploadApi, UserRepository userRepository,\n            AuthorizationCheckService authorizationCheckService) {\n        FileUploadApi api = fileUploadApi.orElseThrow(() -> new ApiProfileNotPresentException(FileUploadApi.class, PROFILE_CORE));\n        FileUploadSubmission submission = api.findWithTeamStudentsAndParticipationAndExerciseByIdAndExerciseIdElseThrow(submissionId, exerciseId);\n        FileUploadExercise exercise = (FileUploadExercise) submission.getParticipation().getExercise();\n\n        // check if the participation is a StudentParticipation before the following cast\n        if (!(submission.getParticipation() instanceof StudentParticipation)) {\n            return Optional.empty();\n        }\n        // user or team members that submitted the exercise\n        Set<User> usersOfTheSubmission = ((StudentParticipation) submission.getParticipation()).getStudents();\n        if (usersOfTheSubmission.isEmpty()) {\n            return Optional.empty();\n        }\n\n        User requestingUser = userRepository.getUserWithAuthorities();\n        // auth check - either the user that submitted the exercise or the requesting user is at least a tutor for the exercise\n        if (!usersOfTheSubmission.contains(requestingUser) && !authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {\n            throw new AccessForbiddenException();\n        }\n\n        return Optional.of(new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, submission.getFilePath()).path());\n    }\n\n    /**\n     * Validates the slide and resolves its image path.\n     *\n     * @param slide           the slide\n     * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved\n     * @return the path of the slide image\n     */\n    public Path getSlideFilePath(Slide slide, long slideIdOrNumber) {\n        if (slide.getHidden() != null) {\n            throw new AccessForbiddenException(\"Slide is hidden\");\n        }\n\n        // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.\n        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());\n        if (!filename.endsWith(\".png\")) {\n            throw new EntityNotFoundException(\"Slide\", slideIdOrNumber);\n        }\n\n        return new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path();\n    }\n\n    /**\n     * Merges the PDF attachments of a lecture the user may see.\n     *\n     * @param lectureId                 the id of the lecture\n     * @param userRepository            the user repository\n     * @param authorizationCheckService the authorization check service\n     * @param lectureRepositoryApi      the lecture repository api\n     * @param lectureUnitApi            the lecture unit api\n     * @param lectureAttachmentApi      the lecture attachment api\n     * @return the merge result\n     */\n    public MergedPdfResult mergeLecturePdfAttachments(Long lectureId, UserRepository userRepository, AuthorizationCheckService authorizationCheckService,\n            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<LectureUnitApi> lectureUnitApi, Optional<LectureAttachmentApi> lectureAttachmentApi) {\n        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));\n        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));\n        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));\n\n        User user = userRepository.getUserWithCourseRolesAndAuthorities();\n        Lecture lecture = api.findByIdElseThrow(lectureId);\n\n        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);\n\n        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment\n        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);\n        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()\n                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())\n                        && \"pdf\".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), \".\")))\n                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.\n                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();\n\n        attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);\n\n        // Modified to use studentVersion if available\n        List<Path> attachmentLinks = lectureAttachments.stream().map(unit -> {\n            Attachment attachment = unit.getAttachment();\n            // The attachment says where its own file is: a unit created for an attachment that used to hang off a lecture still has it under that lecture's directory.\n            if (attachment.getStudentVersion() != null) {\n                return new FileSystemLocation.StudentVersionSlides(unit.getId(), attachment.getStudentVersion()).path();\n            }\n            return attachment.fileLocation().orElseThrow().path();\n        }).toList();\n\n        if (attachmentLinks.isEmpty() || attachmentLinks.stream().anyMatch(path -> !Files.isRegularFile(path))) {\n            return new MergedPdfResult(404, null);\n        }\n\n        Optional<byte[]> file = FileUtil.mergePdfFiles(attachmentLinks, api.getLectureTitle(lectureId));\n        if (file.isEmpty()) {\n            log.error(\"Failed to merge PDF lecture units for lecture with id {}\", lectureId);\n            return new MergedPdfResult(500, null);\n        }\n\n        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);\n        return new MergedPdfResult(200, file.get());\n    }"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise",
+      "de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.quiz.domain.DragItem",
+      "de.tum.cit.aet.artemis.lecture.domain.AttachmentType"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "checkQuizPicturesAvailableElseThrow",
+     "new_source": "private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {\n        fileService.checkQuizPicturesAvailableElseThrow(question, course, user, examAccessApi, authorizationCheckService);\n    }",
+     "op": "replace_method",
+     "start_line": 278
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getDragItemFile",
+     "new_source": "public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {\n        log.debug(\"REST request to get file for drag item {} of question {}\", dragItemId, questionId);\n        return responseEntityForFilePath(fileService.getDragItemFilePath(questionId, dragItemId, quizQuestionRepository, userRepository, examAccessApi, authorizationCheckService));\n    }",
+     "op": "replace_method",
+     "start_line": 330
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getFileUploadSubmission",
+     "new_source": "public ResponseEntity<byte[]> getFileUploadSubmission(@PathVariable Long exerciseId, @PathVariable Long submissionId) {\n        log.debug(\"REST request to get file for file upload submission : {}\", exerciseId);\n        Optional<Path> filePath = fileService.getFileUploadSubmissionPath(exerciseId, submissionId, fileUploadApi, userRepository, authorizationCheckService);\n        return filePath.isPresent() ? buildFileResponse(filePath.get(), false) : ResponseEntity.badRequest().<byte[]>build();\n    }",
+     "op": "replace_method",
+     "start_line": 353
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getLecturePdfAttachmentsMerged",
+     "new_source": "public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {\n        log.debug(\"REST request to get merged pdf files for a lecture with id : {}\", lectureId);\n        FileService.MergedPdfResult result = fileService.mergeLecturePdfAttachments(lectureId, userRepository, authorizationCheckService, lectureRepositoryApi, lectureUnitApi,\n                lectureAttachmentApi);\n        return result.content() == null ? ResponseEntity.status(result.statusCode()).<byte[]>build()\n                : ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(result.content());\n    }",
+     "op": "replace_method",
+     "start_line": 517
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+     "method": "getSlideResponse",
+     "new_source": "private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {\n        return buildFileResponse(fileService.getSlideFilePath(slide, slideIdOrNumber), false);\n    }",
+     "op": "replace_method",
+     "start_line": 664
+    }
+   ],
+   "error": null,
+   "failed_gate": "G3",
+   "gates": [
+    {
+     "evidence": {
+      "added": 207,
+      "edits": 8,
+      "files": [
+       {
+        "added": 198,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+        "removed": 0,
+        "status": "modified"
+       },
+       {
+        "added": 9,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "removed": 98,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 98
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "8 edit(s) applied to 2 file(s) (+207 / -98 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileDownloadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/service/file/FileUploadService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/core/*",
+       "src/main/java/de/tum/cit/aet/artemis/core/service",
+       "src/main/java/de/tum/cit/aet/artemis/core/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 305,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 305 changed lines, all inside the finding's allowed files (5 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "brain_controller",
+       "promiscuous_controller",
+       "god_class"
+      ],
+      "detectors_cleared": [],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java"
+      ],
+      "measured": {
+       "after": 74,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 45,
+       "bar": 46.5,
+       "before": 92,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "failed",
+     "summary": "The brain_controller finding is still there after the patch: WMC 92 -> 74 (bar 46.5)."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [
+       {
+        "key": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+        "kind": "god_class"
+       }
+      ],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 56,
+        "before": 31,
+        "headroom": -9,
+        "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "failed",
+     "summary": "The patch creates 1 new finding(s), first god_class on FileService.java."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 62,
+       "calls_removed": 62,
+       "ccn_after": 130,
+       "ccn_before": 123,
+       "ccn_delta_max": 4,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 10,
+       "literals_removed": 10,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 0
+      },
+      "offending": {
+       "file": "",
+       "line": 0,
+       "text": "",
+       "why": "Complexity over the changed files goes 123 -> 130 (+7; allowed -2..+4): code was added, not moved."
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "failed",
+     "summary": "Complexity over the changed files goes 123 -> 130 (+7; allowed -2..+4): code was added, not moved."
+    },
+    {
+     "evidence": {
+      "endpoints": 18,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 18,
+        "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+        "security": 18
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "18 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 18 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 4161,
+       "errors_before": 4163,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/quiz/domain/DragAndDropQuestion.java",
+         "line": 15,
+         "message": "The import org.apache.commons.lang3 cannot be resolved",
+         "reason": "library import org.apache.commons.lang3 (no jars on the class path)"
+        }
+       ],
+       "excused_count": 1,
+       "jdt_seconds": {
+        "after": 0.94,
+        "before": 1.85
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 2.9,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 57
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 57 unit(s) before and after: 0 new errors (4163 before, 4161 after, excused 1); import rule passed."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G3"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G3."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "FileResource.checkQuizPicturesAvailableElseThrow",
+     "to": "FileService.checkQuizPicturesAvailableElseThrow"
+    },
+    {
+     "from": "FileResource.getDragItemFile",
+     "to": "FileService.getDragItemFilePath"
+    },
+    {
+     "from": "FileResource.getFileUploadSubmission",
+     "to": "FileService.getFileUploadSubmissionPath"
+    },
+    {
+     "from": "FileResource.getLecturePdfAttachmentsMerged",
+     "to": "FileService.mergeLecturePdfAttachments"
+    },
+    {
+     "from": "FileResource.getSlideResponse",
+     "to": "FileService.getSlideFilePath"
+    }
+   ],
+   "n": 3,
+   "prompt_sha": "22d74530fc9580be",
+   "source": "llm",
+   "summary": "Move quiz picture checks, drag-item and file-upload resolution, slide validation and PDF merging into the existing FileService, so the controller gains no new service dependency; the controller keeps the HTTP responses. This is best effort: the visible edits cannot take WMC down to 46, because the other helpers the endpoints still call are not visible and stay in the controller.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 30007,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 12953,
+    "problem": null,
+    "schema_errors": [
+     "edit 2: imports must be a non-empty list of strings"
+    ],
+    "usd": 0.189544
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 1,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 59804,
+  "tokens_out": 26324,
+  "usd": 0.382848
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+  "id": "file:d7384177",
+  "kind": "brain_controller",
+  "position": 5,
+  "title": "FileResource.java: brain controller, promiscuous controller, god class, hidden coupling"
+ },
+ "fix": "move_method",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 74,
+  "before": 92,
+  "card_keeps": [
+   "brain_controller",
+   "promiscuous_controller",
+   "god_class"
+  ],
+  "detectors_cleared": [],
+  "metric": "wmc",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 198,
+    "path": "src/main/java/de/tum/cit/aet/artemis/core/service/FileService.java",
+    "removed": 0,
+    "status": "modified"
+   },
+   {
+    "added": 9,
+    "path": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+    "removed": 98,
+    "status": "modified"
+   }
+  ],
+  "sha256": "a040405b5d82e159e1cf9d3ce6d47d2bc865c7f3a0a611cfe17838764961913a"
+ },
+ "predicted": {
+  "after": 45,
+  "bar": 46.5,
+  "before": 92,
+  "metric": "wmc",
+  "source": "what_if"
+ },
+ "proof_hash": "97d358adf49aa567",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.224,
+   "G2": 0.008,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 2.988,
+   "G6": 0.042,
+   "G7": 0.034,
+   "reanalyze": 1.31
+  },
+  "seconds": 172.384
+ },
+ "verdict": {
+  "failed_gate": "G3",
+  "label": "REJECTED at G3 · Finding gone on re-analysis",
+  "level": 0,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "The brain_controller finding is still there after the patch: WMC 92 -> 74 (bar 46.5).",
+    "status": "failed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Not run: blocked by G3.",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "rejected"
+ },
+ "version": "fix-proof 1"
+}

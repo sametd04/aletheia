@@ -1,0 +1,28 @@
+diff --git a/packages/@n8n/api-types/src/agents/client-minted-agent-id.schema.ts b/packages/@n8n/api-types/src/agents/client-minted-agent-id.schema.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/@n8n/api-types/src/agents/client-minted-agent-id.schema.ts
+@@ -0,0 +1,8 @@
++import { z } from 'zod';
++
++/**
++ * Client-minted agent id, so a surface can reference the agent (an artifact tab,
++ * a thread binding) before it decides to persist it. Matches the nanoid shape the
++ * entity would otherwise generate.
++ */
++export const clientMintedAgentIdSchema = z.string().regex(/^[0-9A-Za-z]{16}$/);
+diff --git a/packages/@n8n/api-types/src/schemas/instance-ai.schema.ts b/packages/@n8n/api-types/src/schemas/instance-ai.schema.ts
+--- a/packages/@n8n/api-types/src/schemas/instance-ai.schema.ts
++++ b/packages/@n8n/api-types/src/schemas/instance-ai.schema.ts
+@@ -30,10 +30,10 @@
+ 	resolveBuilderToolName,
+ } from '../builder-tool-names';
+ import { agentSkillSchema } from '../agents/agent-skill.schema';
+-import { clientMintedAgentIdSchema } from '../agents/dto';
+ import type { McpToolPermissions } from './mcp-tool-permissions.schema';
+ import { threadTitleSearchSchema } from './thread-title-search.schema';
+ import { Z } from '../zod-class';
++import { clientMintedAgentIdSchema } from '../agents/client-minted-agent-id.schema';
+ 
+ // ---------------------------------------------------------------------------
+ // Credits

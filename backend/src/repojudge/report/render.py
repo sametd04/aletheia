@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from repojudge.analysis.analyze import ROLE_WEIGHT
+from repojudge.report.fix_proof_view import load_fix_proof_view
 from repojudge.report.judge_fix_audit_view import load_fix_audit_view
 from repojudge.report.metro import CANVAS_H, CANVAS_W, grid_shape, max_label_chars, metro_layout, wrap_label
 
@@ -27,7 +28,7 @@ FRONTEND_ENV = "REPOJUDGE_FRONTEND_DIR"
 APP_FILES = ("js/tokens.js", "js/app.js", "js/graph.js", "js/detail.js", "js/drift.js",
              "js/judge/guardrails.js", "js/judge/whatif.js", "js/judge/appeals.js", "js/judge/module_passport.js", "js/judge/judge.js", "js/judge/demo_hero.js", "js/judge/delta_dsm.js", "js/judge/rules_on_a.js", "js/judge/selftest.js",
              "js/judge/ai_risk.js", "js/judge/origin.js",
-             "js/judge/security.js", "js/judge/said_vs_did.js", "js/judge/fix_plan.js", "js/judge/arch_flow.js", "js/judge/fix_audit.js", "js/judge/pr_xray.js", "js/judge/xray_live.js",
+             "js/judge/security.js", "js/judge/said_vs_did.js", "js/judge/fix_plan.js", "js/judge/fix_proof.js", "js/judge/fix_proof_live.js", "js/judge/arch_flow.js", "js/judge/fix_audit.js", "js/judge/pr_xray.js", "js/judge/xray_live.js",
              "js/metro.js", "js/metro_motion.js", "js/findings.js", "js/shell.js", "js/history.js")  # plain JS, concatenated in order (no build step)
 SNIPPET_MAX = 40              # a whole-file citation is shown as its first SNIPPET_MAX lines (and the HTML panel's cap)
 CODE_CONTEXT = 3              # lines shown around cited lines in the HTML code panel
@@ -1045,6 +1046,9 @@ def write_all(out: Path, repo_name: str, result: dict, model, snippets: dict, ba
     fix_audit = load_fix_audit_view(out)   # repojudge fix-audit output copied next to results.json (js/judge/fix_audit.js)
     if fix_audit:
         payload["fix_audit"] = fix_audit
+    fix_proof = load_fix_proof_view(out)   # repojudge fix-proof output, still for this judge run (js/judge/fix_proof.js)
+    if fix_proof:
+        payload["fix_proof"] = fix_proof
     (out / "index.html").write_text(render_html(payload))
 
 

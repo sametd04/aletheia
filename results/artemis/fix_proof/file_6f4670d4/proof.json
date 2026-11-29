@@ -1,0 +1,698 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java\n@@ -0,0 +1,118 @@\n+package de.tum.cit.aet.artemis.admin.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.boot.actuate.audit.AuditEvent;\n+import org.springframework.boot.actuate.audit.AuditEventRepository;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.DeleteMapping;\n+import org.springframework.web.bind.annotation.GetMapping;\n+import org.springframework.web.bind.annotation.PathVariable;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.config.Constants;\n+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.course.dto.CourseOperationProgressDTO;\n+import de.tum.cit.aet.artemis.course.repository.CourseRepository;\n+import de.tum.cit.aet.artemis.course.service.CourseDeletionService;\n+import de.tum.cit.aet.artemis.course.service.CourseOperationClaim;\n+import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;\n+\n+/**\n+ * REST controller for deleting courses and polling the progress of course operations.\n+ */\n+@Profile(PROFILE_CORE)\n+@EnforceAdmin\n+@Lazy\n+@FeatureUsage(UserFeature.COURSE_RESET_DELETE)\n+@RestController\n+@RequestMapping(\"api/admin/\")\n+public class AdminCourseDeletionResource {\n+\n+    private static final Logger log = LoggerFactory.getLogger(AdminCourseDeletionResource.class);\n+\n+    private final UserRepository userRepository;\n+\n+    private final CourseRepository courseRepository;\n+\n+    private final AuditEventRepository auditEventRepository;\n+\n+    private final CourseDeletionService courseDeletionService;\n+\n+    private final CourseOperationProgressService progressService;\n+\n+    public AdminCourseDeletionResource(UserRepository userRepository, CourseRepository courseRepository, AuditEventRepository auditEventRepository,\n+            CourseDeletionService courseDeletionService, CourseOperationProgressService progressService) {\n+        this.userRepository = userRepository;\n+        this.courseRepository = courseRepository;\n+        this.auditEventRepository = auditEventRepository;\n+        this.courseDeletionService = courseDeletionService;\n+        this.progressService = progressService;\n+    }\n+\n+    /**\n+     * DELETE /courses/:courseId : Delete a course and all associated data.\n+     *\n+     * @param courseId the ID of the course to delete\n+     * @return the ResponseEntity with status 202 (Accepted) when the deletion was started in the background,\n+     *         status 404 (Not Found) if the course does not exist, or status 409 (Conflict) if another operation on the course is running\n+     */\n+    @DeleteMapping(\"courses/{courseId}\")\n+    public ResponseEntity<Void> deleteCourse(@PathVariable long courseId) {\n+        log.info(\"REST request to delete Course : {}\", courseId);\n+\n+        // Load only minimal data needed for audit logging and cleanup\n+        String courseTitle = courseRepository.getCourseTitle(courseId);\n+        if (courseTitle == null) {\n+            throw new EntityNotFoundException(\"Course\", courseId);\n+        }\n+        String courseIcon = courseRepository.getCourseIconById(courseId);\n+\n+        User user = userRepository.getUserWithAuthorities();\n+        // The claim comes first: another operation on the course is refused with a conflict before anything is audited or deleted.\n+        CourseOperationClaim operationClaim = courseDeletionService.startDeletion(courseId);\n+        boolean deletionScheduled = false;\n+        try {\n+            var auditEvent = new AuditEvent(user.getLogin(), Constants.DELETE_COURSE, \"course=\" + courseTitle);\n+            auditEventRepository.add(auditEvent);\n+            log.info(\"User {} has requested to delete the course {}\", user.getLogin(), courseTitle);\n+\n+            courseDeletionService.deleteAsync(courseId, courseIcon, operationClaim, user);\n+            deletionScheduled = true;\n+        }\n+        catch (RuntimeException e) {\n+            progressService.failOperation(operationClaim, \"Deletion failed\", 0, CourseDeletionService.TOTAL_DELETE_STEPS, 0, e.getMessage(), 0);\n+            throw e;\n+        }\n+        finally {\n+            if (!deletionScheduled) {\n+                progressService.releaseOperationClaim(operationClaim);\n+            }\n+        }\n+        // The course is deleted in the background, the progress is reported over the websocket and the clients show the result when it is done.\n+        return ResponseEntity.accepted().build();\n+    }\n+\n+    /**\n+     * GET /courses/:courseId/operation-progress : Get the progress of an ongoing operation.\n+     *\n+     * @param courseId the ID of the course to get the operation progress for\n+     * @return the ResponseEntity with status 200 (OK) and the progress in the body,\n+     *         or status 204 (No Content) if no operation is in progress\n+     */\n+    @GetMapping(\"courses/{courseId}/operation-progress\")\n+    public ResponseEntity<CourseOperationProgressDTO> getOperationProgress(@PathVariable long courseId) {\n+        log.debug(\"REST request to get operation progress for course: {}\", courseId);\n+        return progressService.getOperationProgress(courseId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java\n@@ -0,0 +1,105 @@\n+package de.tum.cit.aet.artemis.admin.web;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.beans.factory.annotation.Value;\n+import org.springframework.boot.actuate.audit.AuditEvent;\n+import org.springframework.boot.actuate.audit.AuditEventRepository;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.GetMapping;\n+import org.springframework.web.bind.annotation.PathVariable;\n+import org.springframework.web.bind.annotation.PostMapping;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.config.Constants;\n+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.core.util.HeaderUtil;\n+import de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;\n+import de.tum.cit.aet.artemis.course.repository.CourseRepository;\n+import de.tum.cit.aet.artemis.course.service.CourseAdminService;\n+import de.tum.cit.aet.artemis.course.service.CourseResetService;\n+\n+/**\n+ * REST controller for resetting courses and retrieving course summaries.\n+ */\n+@Profile(PROFILE_CORE)\n+@EnforceAdmin\n+@Lazy\n+@FeatureUsage(UserFeature.COURSE_RESET_DELETE)\n+@RestController\n+@RequestMapping(\"api/admin/\")\n+public class AdminCourseResetResource {\n+\n+    private static final Logger log = LoggerFactory.getLogger(AdminCourseResetResource.class);\n+\n+    @Value(\"${jhipster.clientApp.name}\")\n+    private String applicationName;\n+\n+    private final UserRepository userRepository;\n+\n+    private final CourseAdminService courseAdminService;\n+\n+    private final CourseRepository courseRepository;\n+\n+    private final AuditEventRepository auditEventRepository;\n+\n+    private final CourseResetService courseResetService;\n+\n+    public AdminCourseResetResource(UserRepository userRepository, CourseAdminService courseAdminService, CourseRepository courseRepository,\n+            AuditEventRepository auditEventRepository, CourseResetService courseResetService) {\n+        this.userRepository = userRepository;\n+        this.courseAdminService = courseAdminService;\n+        this.courseRepository = courseRepository;\n+        this.auditEventRepository = auditEventRepository;\n+        this.courseResetService = courseResetService;\n+    }\n+\n+    /**\n+     * GET /courses/:courseId/summary : Get a comprehensive summary of all course data.\n+     *\n+     * @param courseId the ID of the course to get the summary for\n+     * @return the ResponseEntity with status 200 (OK) and the course summary in the body\n+     */\n+    @GetMapping(\"courses/{courseId}/summary\")\n+    public ResponseEntity<CourseSummaryDTO> getCourseSummary(@PathVariable long courseId) {\n+        log.debug(\"REST request to get summary for course: {}\", courseId);\n+        return ResponseEntity.ok().body(courseAdminService.getCourseSummary(courseId));\n+    }\n+\n+    /**\n+     * POST /courses/:courseId/reset : Reset a course by removing all student data.\n+     *\n+     * @param courseId the ID of the course to reset\n+     * @return the ResponseEntity with status 200 (OK) on success,\n+     *         or status 404 (Not Found) if the course does not exist\n+     * @see CourseResetService#resetStudentData(long)\n+     */\n+    @PostMapping(\"courses/{courseId}/reset\")\n+    public ResponseEntity<Void> resetCourse(@PathVariable long courseId) {\n+        log.info(\"REST request to reset Course : {}\", courseId);\n+\n+        String courseTitle = courseRepository.getCourseTitle(courseId);\n+        if (courseTitle == null) {\n+            throw new EntityNotFoundException(\"Course\", courseId);\n+        }\n+\n+        User user = userRepository.getUserWithAuthorities();\n+        var auditEvent = new AuditEvent(user.getLogin(), Constants.RESET_COURSE, \"course=\" + courseTitle);\n+        auditEventRepository.add(auditEvent);\n+        log.info(\"User {} has requested to reset the course {}\", user.getLogin(), courseTitle);\n+\n+        courseResetService.resetStudentData(courseId);\n+\n+        return ResponseEntity.ok().headers(HeaderUtil.createAlert(applicationName, \"artemisApp.course.reset.success\", courseTitle)).build();\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java\n@@ -16,16 +16,12 @@\n import org.slf4j.Logger;\n import org.slf4j.LoggerFactory;\n import org.springframework.beans.factory.annotation.Value;\n-import org.springframework.boot.actuate.audit.AuditEvent;\n-import org.springframework.boot.actuate.audit.AuditEventRepository;\n import org.springframework.context.annotation.Lazy;\n import org.springframework.context.annotation.Profile;\n import org.springframework.data.domain.PageRequest;\n import org.springframework.http.MediaType;\n import org.springframework.http.ResponseEntity;\n-import org.springframework.web.bind.annotation.DeleteMapping;\n import org.springframework.web.bind.annotation.GetMapping;\n-import org.springframework.web.bind.annotation.PathVariable;\n import org.springframework.web.bind.annotation.PostMapping;\n import org.springframework.web.bind.annotation.RequestMapping;\n import org.springframework.web.bind.annotation.RequestParam;\n@@ -33,14 +29,10 @@\n import org.springframework.web.bind.annotation.RestController;\n import org.springframework.web.multipart.MultipartFile;\n \n-import de.tum.cit.aet.artemis.account.domain.User;\n-import de.tum.cit.aet.artemis.account.repository.UserRepository;\n import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;\n import de.tum.cit.aet.artemis.core.FilePathType;\n-import de.tum.cit.aet.artemis.core.config.Constants;\n import de.tum.cit.aet.artemis.core.dto.DomainObjectDTO;\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\n import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;\n import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n@@ -50,14 +42,7 @@\n import de.tum.cit.aet.artemis.course.domain.Course;\n import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;\n import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;\n-import de.tum.cit.aet.artemis.course.dto.CourseOperationProgressDTO;\n-import de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;\n import de.tum.cit.aet.artemis.course.repository.CourseRepository;\n-import de.tum.cit.aet.artemis.course.service.CourseAdminService;\n-import de.tum.cit.aet.artemis.course.service.CourseDeletionService;\n-import de.tum.cit.aet.artemis.course.service.CourseOperationClaim;\n-import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;\n-import de.tum.cit.aet.artemis.course.service.CourseResetService;\n import de.tum.cit.aet.artemis.course.service.CourseValidator;\n import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;\n import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;\n@@ -98,35 +83,15 @@\n     @Value(\"${jhipster.clientApp.name}\")\n     private String applicationName;\n \n-    private final UserRepository userRepository;\n-\n-    private final CourseAdminService courseAdminService;\n-\n     private final ChannelService channelService;\n \n     private final CourseRepository courseRepository;\n \n-    private final AuditEventRepository auditEventRepository;\n-\n-    private final CourseDeletionService courseDeletionService;\n-\n-    private final CourseResetService courseResetService;\n-\n-    private final CourseOperationProgressService progressService;\n-\n     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;\n \n-    public AdminCourseResource(UserRepository userRepository, CourseAdminService courseAdminService, CourseRepository courseRepository, AuditEventRepository auditEventRepository,\n-            ChannelService channelService, CourseDeletionService courseDeletionService, CourseResetService courseResetService, CourseOperationProgressService progressService,\n-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {\n-        this.courseAdminService = courseAdminService;\n+    public AdminCourseResource(CourseRepository courseRepository, ChannelService channelService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {\n         this.courseRepository = courseRepository;\n-        this.auditEventRepository = auditEventRepository;\n-        this.userRepository = userRepository;\n         this.channelService = channelService;\n-        this.courseDeletionService = courseDeletionService;\n-        this.courseResetService = courseResetService;\n-        this.progressService = progressService;\n         this.searchableEntityWeaviateService = searchableEntityWeaviateService;\n     }\n \n@@ -213,155 +178,4 @@\n         log.debug(\"REST request to search courses for the assignment of a course role: {}\", searchTerm);\n         return ResponseEntity.ok(courseRepository.searchForRoleAssignment(searchTerm, PageRequest.of(0, size)));\n     }\n-\n-    /**\n-     * DELETE /courses/:courseId : Delete a course and all associated data.\n-     * <p>\n-     * Permanently deletes the course and all associated elements including:\n-     * <ul>\n-     * <li>All exercises with their participations, submissions, and results</li>\n-     * <li>All programming exercise repositories and build plans</li>\n-     * <li>All lectures with their attachments</li>\n-     * <li>All exams with student exam data</li>\n-     * <li>All conversations, posts, and messages</li>\n-     * <li>All competencies and student progress</li>\n-     * <li>All Iris chat sessions and LLM usage traces</li>\n-     * <li>All course role memberships</li>\n-     * </ul>\n-     * <p>\n-     * The operation is logged as an audit event for compliance purposes.\n-     * This action cannot be undone.\n-     *\n-     * @param courseId the ID of the course to delete\n-     * @return the ResponseEntity with status 202 (Accepted) when the deletion was started in the background,\n-     *         status 404 (Not Found) if the course does not exist, or status 409 (Conflict) if another operation on the course is running\n-     */\n-    @DeleteMapping(\"courses/{courseId}\")\n-    public ResponseEntity<Void> deleteCourse(@PathVariable long courseId) {\n-        log.info(\"REST request to delete Course : {}\", courseId);\n-\n-        // Load only minimal data needed for audit logging and cleanup\n-        String courseTitle = courseRepository.getCourseTitle(courseId);\n-        if (courseTitle == null) {\n-            throw new EntityNotFoundException(\"Course\", courseId);\n-        }\n-        String courseIcon = courseRepository.getCourseIconById(courseId);\n-\n-        User user = userRepository.getUserWithAuthorities();\n-        // The claim comes first: another operation on the course is refused with a conflict before anything is audited or deleted.\n-        CourseOperationClaim operationClaim = courseDeletionService.startDeletion(courseId);\n-        boolean deletionScheduled = false;\n-        try {\n-            var auditEvent = new AuditEvent(user.getLogin(), Constants.DELETE_COURSE, \"course=\" + courseTitle);\n-            auditEventRepository.add(auditEvent);\n-            log.info(\"User {} has requested to delete the course {}\", user.getLogin(), courseTitle);\n-\n-            courseDeletionService.deleteAsync(courseId, courseIcon, operationClaim, user);\n-            deletionScheduled = true;\n-        }\n-        catch (RuntimeException e) {\n-            progressService.failOperation(operationClaim, \"Deletion failed\", 0, CourseDeletionService.TOTAL_DELETE_STEPS, 0, e.getMessage(), 0);\n-            throw e;\n-        }\n-        finally {\n-            if (!deletionScheduled) {\n-                progressService.releaseOperationClaim(operationClaim);\n-            }\n-        }\n-        // The course is deleted in the background, the progress is reported over the websocket and the clients show the result when it is done.\n-        return ResponseEntity.accepted().build();\n-    }\n-\n-    /**\n-     * GET /courses/:courseId/summary : Get a comprehensive summary of all course data.\n-     * <p>\n-     * Returns counts of all entities in the course, including users, exercises, exams,\n-     * posts, competencies, and AI data. This unified endpoint is used by both the\n-     * deletion and reset confirmation dialogs to display impact information.\n-     * <p>\n-     * The client determines which fields to display based on the operation type:\n-     * <ul>\n-     * <li>For deletion: All data is shown (everything will be permanently removed)</li>\n-     * <li>For reset: Only student data is shown (course structure is preserved)</li>\n-     * </ul>\n-     *\n-     * @param courseId the ID of the course to get the summary for\n-     * @return the ResponseEntity with status 200 (OK) and the course summary in the body\n-     */\n-    @GetMapping(\"courses/{courseId}/summary\")\n-    public ResponseEntity<CourseSummaryDTO> getCourseSummary(@PathVariable long courseId) {\n-        log.debug(\"REST request to get summary for course: {}\", courseId);\n-        return ResponseEntity.ok().body(courseAdminService.getCourseSummary(courseId));\n-    }\n-\n-    /**\n-     * POST /courses/:courseId/reset : Reset a course by removing all student data.\n-     * <p>\n-     * Resets the course by deleting all student-generated data while preserving the course structure.\n-     * This is useful for data privacy compliance (e.g., GDPR) or reusing course templates for new semesters.\n-     * <p>\n-     * <b>Preserved data:</b>\n-     * <ul>\n-     * <li>Course configuration and settings</li>\n-     * <li>Exercise, exam, and lecture definitions</li>\n-     * <li>Competency definitions</li>\n-     * <li>Conversation/channel structure (but not per-user membership)</li>\n-     * <li>Instructor course memberships (students, tutors, and editors are unenrolled)</li>\n-     * </ul>\n-     * <p>\n-     * <b>Deleted data:</b>\n-     * <ul>\n-     * <li>All participations, submissions, and results</li>\n-     * <li>All student exam data</li>\n-     * <li>All posts and messages in conversations</li>\n-     * <li>All competency progress records</li>\n-     * <li>All learner profiles</li>\n-     * <li>All Iris chat sessions and LLM usage traces</li>\n-     * <li>Student enrollments (the student role in the course is removed)</li>\n-     * </ul>\n-     * <p>\n-     * The operation is logged as an audit event for compliance purposes.\n-     * It is recommended to archive the course before resetting to preserve student data.\n-     * This action cannot be undone.\n-     *\n-     * @param courseId the ID of the course to reset\n-     * @return the ResponseEntity with status 200 (OK) on success,\n-     *         or status 404 (Not Found) if the course does not exist\n-     * @see CourseResetService#resetStudentData(long)\n-     */\n-    @PostMapping(\"courses/{courseId}/reset\")\n-    public ResponseEntity<Void> resetCourse(@PathVariable long courseId) {\n-        log.info(\"REST request to reset Course : {}\", courseId);\n-\n-        String courseTitle = courseRepository.getCourseTitle(courseId);\n-        if (courseTitle == null) {\n-            throw new EntityNotFoundException(\"Course\", courseId);\n-        }\n-\n-        User user = userRepository.getUserWithAuthorities();\n-        var auditEvent = new AuditEvent(user.getLogin(), Constants.RESET_COURSE, \"course=\" + courseTitle);\n-        auditEventRepository.add(auditEvent);\n-        log.info(\"User {} has requested to reset the course {}\", user.getLogin(), courseTitle);\n-\n-        courseResetService.resetStudentData(courseId);\n-\n-        return ResponseEntity.ok().headers(HeaderUtil.createAlert(applicationName, \"artemisApp.course.reset.success\", courseTitle)).build();\n-    }\n-\n-    /**\n-     * GET /courses/:courseId/operation-progress : Get the progress of an ongoing operation.\n-     * <p>\n-     * Returns the current progress status of a delete, reset, or archive operation on the course.\n-     * This endpoint is used for polling when WebSocket connection is not available.\n-     * Real-time updates are available via WebSocket at /topic/courses/{courseId}/operation-progress\n-     *\n-     * @param courseId the ID of the course to get the operation progress for\n-     * @return the ResponseEntity with status 200 (OK) and the progress in the body,\n-     *         or status 204 (No Content) if no operation is in progress\n-     */\n-    @GetMapping(\"courses/{courseId}/operation-progress\")\n-    public ResponseEntity<CourseOperationProgressDTO> getOperationProgress(@PathVariable long courseId) {\n-        log.debug(\"REST request to get operation progress for course: {}\", courseId);\n-        return progressService.getOperationProgress(courseId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());\n-    }\n }\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "deleteCourse",
+     "op": "delete_method",
+     "start_line": 240
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "getCourseSummary",
+     "op": "delete_method",
+     "start_line": 292
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "resetCourse",
+     "op": "delete_method",
+     "start_line": 333
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "getOperationProgress",
+     "op": "delete_method",
+     "start_line": 363
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "AdminCourseResource",
+     "new_source": "public AdminCourseResource(CourseRepository courseRepository, ChannelService channelService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {\n        this.courseRepository = courseRepository;\n        this.channelService = channelService;\n        this.searchableEntityWeaviateService = searchableEntityWeaviateService;\n    }",
+     "op": "replace_method",
+     "start_line": 119
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "userRepository",
+     "op": "delete_method",
+     "start_line": 101
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "courseAdminService",
+     "op": "delete_method",
+     "start_line": 103
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "auditEventRepository",
+     "op": "delete_method",
+     "start_line": 109
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "courseDeletionService",
+     "op": "delete_method",
+     "start_line": 111
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "courseResetService",
+     "op": "delete_method",
+     "start_line": 113
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "method": "progressService",
+     "op": "delete_method",
+     "start_line": 115
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+     "imports": [
+      "org.springframework.boot.actuate.audit.AuditEvent",
+      "org.springframework.boot.actuate.audit.AuditEventRepository",
+      "org.springframework.web.bind.annotation.DeleteMapping",
+      "org.springframework.web.bind.annotation.PathVariable",
+      "de.tum.cit.aet.artemis.account.domain.User",
+      "de.tum.cit.aet.artemis.account.repository.UserRepository",
+      "de.tum.cit.aet.artemis.core.config.Constants",
+      "de.tum.cit.aet.artemis.core.exception.EntityNotFoundException",
+      "de.tum.cit.aet.artemis.course.dto.CourseOperationProgressDTO",
+      "de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO",
+      "de.tum.cit.aet.artemis.course.service.CourseAdminService",
+      "de.tum.cit.aet.artemis.course.service.CourseDeletionService",
+      "de.tum.cit.aet.artemis.course.service.CourseOperationClaim",
+      "de.tum.cit.aet.artemis.course.service.CourseOperationProgressService",
+      "de.tum.cit.aet.artemis.course.service.CourseResetService"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.admin.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.boot.actuate.audit.AuditEvent;\nimport org.springframework.boot.actuate.audit.AuditEventRepository;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PathVariable;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.config.Constants;\nimport de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.course.dto.CourseOperationProgressDTO;\nimport de.tum.cit.aet.artemis.course.repository.CourseRepository;\nimport de.tum.cit.aet.artemis.course.service.CourseDeletionService;\nimport de.tum.cit.aet.artemis.course.service.CourseOperationClaim;\nimport de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;\n\n/**\n * REST controller for deleting courses and polling the progress of course operations.\n */\n@Profile(PROFILE_CORE)\n@EnforceAdmin\n@Lazy\n@FeatureUsage(UserFeature.COURSE_RESET_DELETE)\n@RestController\n@RequestMapping(\"api/admin/\")\npublic class AdminCourseDeletionResource {\n\n    private static final Logger log = LoggerFactory.getLogger(AdminCourseDeletionResource.class);\n\n    private final UserRepository userRepository;\n\n    private final CourseRepository courseRepository;\n\n    private final AuditEventRepository auditEventRepository;\n\n    private final CourseDeletionService courseDeletionService;\n\n    private final CourseOperationProgressService progressService;\n\n    public AdminCourseDeletionResource(UserRepository userRepository, CourseRepository courseRepository, AuditEventRepository auditEventRepository,\n            CourseDeletionService courseDeletionService, CourseOperationProgressService progressService) {\n        this.userRepository = userRepository;\n        this.courseRepository = courseRepository;\n        this.auditEventRepository = auditEventRepository;\n        this.courseDeletionService = courseDeletionService;\n        this.progressService = progressService;\n    }\n\n    /**\n     * DELETE /courses/:courseId : Delete a course and all associated data.\n     *\n     * @param courseId the ID of the course to delete\n     * @return the ResponseEntity with status 202 (Accepted) when the deletion was started in the background,\n     *         status 404 (Not Found) if the course does not exist, or status 409 (Conflict) if another operation on the course is running\n     */\n    @DeleteMapping(\"courses/{courseId}\")\n    public ResponseEntity<Void> deleteCourse(@PathVariable long courseId) {\n        log.info(\"REST request to delete Course : {}\", courseId);\n\n        // Load only minimal data needed for audit logging and cleanup\n        String courseTitle = courseRepository.getCourseTitle(courseId);\n        if (courseTitle == null) {\n            throw new EntityNotFoundException(\"Course\", courseId);\n        }\n        String courseIcon = courseRepository.getCourseIconById(courseId);\n\n        User user = userRepository.getUserWithAuthorities();\n        // The claim comes first: another operation on the course is refused with a conflict before anything is audited or deleted.\n        CourseOperationClaim operationClaim = courseDeletionService.startDeletion(courseId);\n        boolean deletionScheduled = false;\n        try {\n            var auditEvent = new AuditEvent(user.getLogin(), Constants.DELETE_COURSE, \"course=\" + courseTitle);\n            auditEventRepository.add(auditEvent);\n            log.info(\"User {} has requested to delete the course {}\", user.getLogin(), courseTitle);\n\n            courseDeletionService.deleteAsync(courseId, courseIcon, operationClaim, user);\n            deletionScheduled = true;\n        }\n        catch (RuntimeException e) {\n            progressService.failOperation(operationClaim, \"Deletion failed\", 0, CourseDeletionService.TOTAL_DELETE_STEPS, 0, e.getMessage(), 0);\n            throw e;\n        }\n        finally {\n            if (!deletionScheduled) {\n                progressService.releaseOperationClaim(operationClaim);\n            }\n        }\n        // The course is deleted in the background, the progress is reported over the websocket and the clients show the result when it is done.\n        return ResponseEntity.accepted().build();\n    }\n\n    /**\n     * GET /courses/:courseId/operation-progress : Get the progress of an ongoing operation.\n     *\n     * @param courseId the ID of the course to get the operation progress for\n     * @return the ResponseEntity with status 200 (OK) and the progress in the body,\n     *         or status 204 (No Content) if no operation is in progress\n     */\n    @GetMapping(\"courses/{courseId}/operation-progress\")\n    public ResponseEntity<CourseOperationProgressDTO> getOperationProgress(@PathVariable long courseId) {\n        log.debug(\"REST request to get operation progress for course: {}\", courseId);\n        return progressService.getOperationProgress(courseId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.admin.web;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.boot.actuate.audit.AuditEvent;\nimport org.springframework.boot.actuate.audit.AuditEventRepository;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PathVariable;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.config.Constants;\nimport de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.core.util.HeaderUtil;\nimport de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;\nimport de.tum.cit.aet.artemis.course.repository.CourseRepository;\nimport de.tum.cit.aet.artemis.course.service.CourseAdminService;\nimport de.tum.cit.aet.artemis.course.service.CourseResetService;\n\n/**\n * REST controller for resetting courses and retrieving course summaries.\n */\n@Profile(PROFILE_CORE)\n@EnforceAdmin\n@Lazy\n@FeatureUsage(UserFeature.COURSE_RESET_DELETE)\n@RestController\n@RequestMapping(\"api/admin/\")\npublic class AdminCourseResetResource {\n\n    private static final Logger log = LoggerFactory.getLogger(AdminCourseResetResource.class);\n\n    @Value(\"${jhipster.clientApp.name}\")\n    private String applicationName;\n\n    private final UserRepository userRepository;\n\n    private final CourseAdminService courseAdminService;\n\n    private final CourseRepository courseRepository;\n\n    private final AuditEventRepository auditEventRepository;\n\n    private final CourseResetService courseResetService;\n\n    public AdminCourseResetResource(UserRepository userRepository, CourseAdminService courseAdminService, CourseRepository courseRepository,\n            AuditEventRepository auditEventRepository, CourseResetService courseResetService) {\n        this.userRepository = userRepository;\n        this.courseAdminService = courseAdminService;\n        this.courseRepository = courseRepository;\n        this.auditEventRepository = auditEventRepository;\n        this.courseResetService = courseResetService;\n    }\n\n    /**\n     * GET /courses/:courseId/summary : Get a comprehensive summary of all course data.\n     *\n     * @param courseId the ID of the course to get the summary for\n     * @return the ResponseEntity with status 200 (OK) and the course summary in the body\n     */\n    @GetMapping(\"courses/{courseId}/summary\")\n    public ResponseEntity<CourseSummaryDTO> getCourseSummary(@PathVariable long courseId) {\n        log.debug(\"REST request to get summary for course: {}\", courseId);\n        return ResponseEntity.ok().body(courseAdminService.getCourseSummary(courseId));\n    }\n\n    /**\n     * POST /courses/:courseId/reset : Reset a course by removing all student data.\n     *\n     * @param courseId the ID of the course to reset\n     * @return the ResponseEntity with status 200 (OK) on success,\n     *         or status 404 (Not Found) if the course does not exist\n     * @see CourseResetService#resetStudentData(long)\n     */\n    @PostMapping(\"courses/{courseId}/reset\")\n    public ResponseEntity<Void> resetCourse(@PathVariable long courseId) {\n        log.info(\"REST request to reset Course : {}\", courseId);\n\n        String courseTitle = courseRepository.getCourseTitle(courseId);\n        if (courseTitle == null) {\n            throw new EntityNotFoundException(\"Course\", courseId);\n        }\n\n        User user = userRepository.getUserWithAuthorities();\n        var auditEvent = new AuditEvent(user.getLogin(), Constants.RESET_COURSE, \"course=\" + courseTitle);\n        auditEventRepository.add(auditEvent);\n        log.info(\"User {} has requested to reset the course {}\", user.getLogin(), courseTitle);\n\n        courseResetService.resetStudentData(courseId);\n\n        return ResponseEntity.ok().headers(HeaderUtil.createAlert(applicationName, \"artemisApp.course.reset.success\", courseTitle)).build();\n    }\n}"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 224,
+      "edits": 14,
+      "files": [
+       {
+        "added": 118,
+        "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 105,
+        "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+        "removed": 187,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 187
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "14 edit(s) applied to 3 file(s) (+224 / -187 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/communication/service/conversation/ChannelService.java",
+       "src/main/java/de/tum/cit/aet/artemis/course/service/CourseAdminService.java",
+       "src/main/java/de/tum/cit/aet/artemis/course/service/CourseDeletionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/course/service/CourseOperationProgressService.java",
+       "src/main/java/de/tum/cit/aet/artemis/course/service/CourseResetService.java",
+       "src/main/java/de/tum/cit/aet/artemis/globalsearch/service/SearchableEntityWeaviateService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/admin/*",
+       "src/main/java/de/tum/cit/aet/artemis/admin/service",
+       "src/main/java/de/tum/cit/aet/artemis/admin/web"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 411,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java"
+      ],
+      "strategy": "split_controller"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 411 changed lines, all inside the finding's allowed files (7 allowed, caps 12 files / 4 new / 1500 lines for split_controller)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "promiscuous_controller"
+      ],
+      "lead": [
+       "promiscuous_controller",
+       "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java"
+      ],
+      "measured": {
+       "after": 2,
+       "before": 6,
+       "metric": "routes"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the promiscuous_controller: routes 6 -> 2, and no new promiscuous_controller appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 26,
+       "calls_removed": 26,
+       "ccn_after": 16,
+       "ccn_before": 14,
+       "ccn_delta_max": 10,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 10,
+       "literals_removed": 10,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 2
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 10/10 removed string literals and 26/26 removed call names reappear; complexity 14 -> 16 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 6,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 6,
+        "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+        "security": 1
+       }
+      ],
+      "moved": 4
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "6 endpoint(s) exist exactly once after the patch (4 moved to another file) with their annotations, signatures and guards; 6 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 119,
+       "errors_before": 82,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 5,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 6,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 14,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 15,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 16,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 17,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 35,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 37,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 39,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 40,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 43,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 59,
+         "message": "AuditEventRepository cannot be resolved to a type",
+         "reason": "AuditEventRepository is imported from library org.springframework.boot.actuate.audit (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 63,
+         "message": "AuditEventRepository cannot be resolved to a type",
+         "reason": "AuditEventRepository is imported from library org.springframework.boot.actuate.audit (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+         "line": 98,
+         "message": "AuditEventRepository cannot be resolved to a type",
+         "reason": "AuditEventRepository is imported from library org.springframework.boot.actuate.audit (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 16,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 17,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 18,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 19,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 20,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 21,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 22,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 23,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 24,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 25,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 26,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 27,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 28,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 29,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 30,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 69,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 71,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 73,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 74,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 77,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 83,
+         "message": "Value cannot be resolved to a type",
+         "reason": "Value is imported from library org.springframework.beans.factory.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 123,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+         "line": 178,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        }
+       ],
+       "excused_count": 37,
+       "jdt_seconds": {
+        "after": 1.02,
+        "before": 2.57
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 3.7,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 3
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 3 unit(s) before and after: 0 new errors (82 before, 119 after, excused 37); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 5.7,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 6 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "AdminCourseResource.deleteCourse",
+     "to": "AdminCourseDeletionResource.deleteCourse"
+    },
+    {
+     "from": "AdminCourseResource.getOperationProgress",
+     "to": "AdminCourseDeletionResource.getOperationProgress"
+    },
+    {
+     "from": "AdminCourseResource.resetCourse",
+     "to": "AdminCourseResetResource.resetCourse"
+    },
+    {
+     "from": "AdminCourseResource.getCourseSummary",
+     "to": "AdminCourseResetResource.getCourseSummary"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "486b4c103ab7aa03",
+   "source": "llm",
+   "summary": "Split AdminCourseResource into three controllers (create/search, delete/progress, reset/summary), each with at most 2 services.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 39181,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 6582,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.144182
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 39181,
+  "tokens_out": 6582,
+  "usd": 0.144182
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+  "id": "file:6f4670d4",
+  "kind": "promiscuous_controller",
+  "position": 3,
+  "title": "AdminCourseResource.java: promiscuous controller, hidden coupling"
+ },
+ "fix": "split_controller",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 2,
+  "before": 6,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "promiscuous_controller"
+  ],
+  "metric": "routes",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 118,
+    "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseDeletionResource.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 105,
+    "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResetResource.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+    "removed": 187,
+    "status": "modified"
+   }
+  ],
+  "sha256": "aebe2e238bba3c167a271d2ded0eae593b360a371b2558caf904e8cca3fbd382"
+ },
+ "predicted": null,
+ "proof_hash": "e9a30a6aa3dd3dbd",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.063,
+   "G2": 0.008,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 3.78,
+   "G6": 0.019,
+   "G7": 0.018,
+   "G8": 5.693,
+   "reanalyze": 1.634
+  },
+  "seconds": 43.414
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

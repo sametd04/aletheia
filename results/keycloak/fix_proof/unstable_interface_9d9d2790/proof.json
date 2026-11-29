@@ -1,0 +1,410 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java\n--- a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java\n+++ b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java\n@@ -71,7 +71,7 @@\n import org.keycloak.models.IdentityProviderModel;\n import org.keycloak.models.IdentityProviderQuery;\n import org.keycloak.models.IdentityProviderType;\n-import org.keycloak.models.IssuedVerifiableCredentialModel;\n+import org.keycloak.models.IssuedVerifiableCredential;\n import org.keycloak.models.KeycloakSession;\n import org.keycloak.models.ModelException;\n import org.keycloak.models.ModelIllegalStateException;\n@@ -1564,7 +1564,7 @@\n         return representation;\n     }\n \n-    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredentialModel model, String credentialType) {\n+    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, String credentialType) {\n         IssuedVerifiableCredentialRepresentation rep = new IssuedVerifiableCredentialRepresentation();\n         rep.setId(model.getId());\n         rep.setUserId(model.getUserId());\n@@ -1576,7 +1576,7 @@\n         return rep;\n     }\n \n-    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredentialModel model, KeycloakSession session, RealmModel realm) {\n+    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, KeycloakSession session, RealmModel realm) {\n         String credentialType = null;\n         UserVerifiableCredentialModel vcModel = session.users().getVerifiableCredentialById(model.getVerifiableCredentialId());\n         if (vcModel != null) {\ndiff --git a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java\nnew file mode 100644\n--- /dev/null\n+++ b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java\n@@ -0,0 +1,18 @@\n+package org.keycloak.models;\n+\n+public interface IssuedVerifiableCredential {\n+\n+    String getId();\n+\n+    String getUserId();\n+\n+    String getVerifiableCredentialId();\n+\n+    Long getIssuedAt();\n+\n+    Long getExpiresAt();\n+\n+    String getClientId();\n+\n+    String getRevision();\n+}\ndiff --git a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java\n--- a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java\n+++ b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java\n@@ -1,6 +1,6 @@\n package org.keycloak.models;\n \n-public class IssuedVerifiableCredentialModel {\n+public class IssuedVerifiableCredentialModel implements IssuedVerifiableCredential {\n \n     private String id;\n     private String userId;\n",
+   "edits": [
+    {
+     "file": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java",
+     "op": "create_file",
+     "source": "package org.keycloak.models;\n\npublic interface IssuedVerifiableCredential {\n\n    String getId();\n\n    String getUserId();\n\n    String getVerifiableCredentialId();\n\n    Long getIssuedAt();\n\n    Long getExpiresAt();\n\n    String getClientId();\n\n    String getRevision();\n}"
+    },
+    {
+     "class": "IssuedVerifiableCredentialModel",
+     "file": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+     "new_header": "public class IssuedVerifiableCredentialModel implements IssuedVerifiableCredential {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+     "method": "toRepresentation",
+     "new_source": "    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, String credentialType) {\n        IssuedVerifiableCredentialRepresentation rep = new IssuedVerifiableCredentialRepresentation();\n        rep.setId(model.getId());\n        rep.setUserId(model.getUserId());\n        rep.setCredentialType(credentialType);\n        rep.setRevision(model.getRevision());\n        rep.setIssuedAt(model.getIssuedAt());\n        rep.setExpiresAt(model.getExpiresAt());\n        rep.setClientId(model.getClientId());\n        return rep;\n    }",
+     "op": "replace_method",
+     "start_line": 1567
+    },
+    {
+     "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+     "method": "toRepresentation",
+     "new_source": "    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, KeycloakSession session, RealmModel realm) {\n        String credentialType = null;\n        UserVerifiableCredentialModel vcModel = session.users().getVerifiableCredentialById(model.getVerifiableCredentialId());\n        if (vcModel != null) {\n            ClientScopeModel clientScope = realm.getClientScopeById(vcModel.getClientScopeId());\n            if (clientScope != null) {\n                credentialType = clientScope.getName();\n            }\n        }\n        return toRepresentation(model, credentialType);\n    }",
+     "op": "replace_method",
+     "start_line": 1579
+    },
+    {
+     "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+     "imports": [
+      "org.keycloak.models.IssuedVerifiableCredentialModel"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+     "imports": [
+      "org.keycloak.models.IssuedVerifiableCredential"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 22,
+      "edits": 6,
+      "files": [
+       {
+        "added": 3,
+        "path": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+        "removed": 3,
+        "status": "modified"
+       },
+       {
+        "added": 18,
+        "path": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+        "removed": 1,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 4
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "6 edit(s) applied to 3 file(s) (+22 / -4 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/UserCacheSession.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java",
+       "model/storage-private/src/main/java/org/keycloak/storage/UserStorageManager.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+       "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+       "server-spi/src/main/java/org/keycloak/models/UserProvider.java"
+      ],
+      "allowed_new_dirs": [
+       "server-spi/src/main/java/org/keycloak/*",
+       "server-spi/src/main/java/org/keycloak/models",
+       "server-spi/src/main/java/org/keycloak/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 26,
+      "files": [
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java",
+       "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 26 changed lines, all inside the finding's allowed files (7 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+        "moved": true,
+        "now_depends_on": [
+         "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/UserCacheSession.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java",
+       "model/storage-private/src/main/java/org/keycloak/storage/UserStorageManager.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+       "server-spi/src/main/java/org/keycloak/models/UserProvider.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 6,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 6 listed dependents now depend on IssuedVerifiableCredential.java instead of IssuedVerifiableCredentialModel.java (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 1,
+       "calls_removed": 1,
+       "ccn_after": 210,
+       "ccn_before": 210,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 1/1 removed call names reappear; complexity 210 -> 210 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 12091,
+       "errors_before": 12091,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 2.55,
+        "before": 3.06
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 6.0,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 140
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 140 unit(s) before and after: 0 new errors (12091 before, 12091 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (build environment not prepared for this commit)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "d1efcb56b4c1e9ad",
+   "source": "llm",
+   "summary": "Add an IssuedVerifiableCredential read interface, have IssuedVerifiableCredentialModel implement it, and point ModelToRepresentation at it instead of the model class.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 21806,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1857,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.062182
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 21806,
+  "tokens_out": 1857,
+  "usd": 0.062182
+ },
+ "finding": {
+  "file": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+  "id": "unstable_interface:9d9d2790",
+  "kind": "unstable_interface",
+  "position": 9,
+  "title": "Unstable interface: IssuedVerifiableCredentialModel.java"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 6,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 3,
+    "path": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+    "removed": 3,
+    "status": "modified"
+   },
+   {
+    "added": 18,
+    "path": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java",
+    "removed": 1,
+    "status": "modified"
+   }
+  ],
+  "sha256": "3ce5e88f248a3c2437a9824a3fd93a362e472bdcf1a0f3fa70e76ea852177542"
+ },
+ "predicted": null,
+ "proof_hash": "d991cfe0829770ca",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.112,
+   "G2": 0.003,
+   "G3": 0.001,
+   "G4": 0.001,
+   "G5": 6.122,
+   "G6": 0.065,
+   "G7": 0.053,
+   "G8": 0.0,
+   "reanalyze": 1.388
+  },
+  "seconds": 19.208
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + source-level compile",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (build environment not prepared for this commit).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

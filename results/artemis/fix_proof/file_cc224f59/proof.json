@@ -1,0 +1,450 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java\n@@ -0,0 +1,107 @@\n+package de.tum.cit.aet.artemis.exercise.service;\n+\n+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+\n+import java.util.Optional;\n+\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.context.annotation.Profile;\n+import org.springframework.stereotype.Service;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.core.dto.UserNameDTO;\n+import de.tum.cit.aet.artemis.core.security.SecurityUtils;\n+import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n+import de.tum.cit.aet.artemis.exercise.domain.Submission;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+import de.tum.cit.aet.artemis.exercise.dto.SubmissionSyncPayloadDTO;\n+import de.tum.cit.aet.artemis.exercise.dto.TeamTextSubmissionDTO;\n+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n+import de.tum.cit.aet.artemis.modeling.api.ModelingSubmissionApi;\n+import de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;\n+import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;\n+import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;\n+import de.tum.cit.aet.artemis.text.api.TextSubmissionApi;\n+import de.tum.cit.aet.artemis.text.config.TextApiNotPresentException;\n+import de.tum.cit.aet.artemis.text.domain.TextExercise;\n+import de.tum.cit.aet.artemis.text.domain.TextSubmission;\n+\n+@Service\n+@Profile(PROFILE_CORE)\n+@Lazy\n+public class TeamSubmissionUpdateService {\n+\n+    private final UserRepository userRepository;\n+\n+    private final StudentParticipationRepository studentParticipationRepository;\n+\n+    private final ExerciseRepository exerciseRepository;\n+\n+    private final Optional<TextSubmissionApi> textSubmissionApi;\n+\n+    private final Optional<ModelingSubmissionApi> modelingSubmissionApi;\n+\n+    public TeamSubmissionUpdateService(UserRepository userRepository, StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository,\n+            Optional<TextSubmissionApi> textSubmissionApi, Optional<ModelingSubmissionApi> modelingSubmissionApi) {\n+        this.userRepository = userRepository;\n+        this.studentParticipationRepository = studentParticipationRepository;\n+        this.exerciseRepository = exerciseRepository;\n+        this.textSubmissionApi = textSubmissionApi;\n+        this.modelingSubmissionApi = modelingSubmissionApi;\n+    }\n+\n+    /**\n+     * Updates a modeling or text submission of a team participation\n+     *\n+     * @param participationId id of participation\n+     * @param submission      updated modeling or text submission\n+     * @param principalName   name of the user who wants to update the submission\n+     * @param buildPayload    whether the payload for the teammates should be built\n+     * @return the payload to broadcast to the teammates, or empty if nothing has to be broadcast\n+     */\n+    public Optional<SubmissionSyncPayloadDTO> updateSubmission(Long participationId, Submission submission, String principalName, boolean buildPayload) {\n+        // The websocket message carries a real principal, which this keeps; it only stands in if one is missing.\n+        SecurityUtils.setAuthorizationObject();\n+\n+        final StudentParticipation participation = studentParticipationRepository.findByIdWithEagerTeamStudentsElseThrow(participationId);\n+\n+        // user must belong to the team who owns the participation in order to update a submission\n+        if (!participation.isOwnedBy(principalName)) {\n+            return Optional.empty();\n+        }\n+\n+        final User user = userRepository.getUserWithAuthorities(principalName);\n+        final Exercise exercise = exerciseRepository.findByIdElseThrow(participation.getExercise().getId());\n+        // Only team exercises sync through this endpoint. It consults none of the exam gates the REST save applies, so an\n+        // individual or exam participation must not be saved here.\n+        // A practice participation of a team exercise belongs to a single student, so there is no team to sync with.\n+        if (!exercise.isTeamMode() || exercise.isExamExercise() || participation.isPracticeMode()) {\n+            return Optional.empty();\n+        }\n+\n+        if (submission instanceof ModelingSubmission modelingSubmission && exercise instanceof ModelingExercise modelingExercise) {\n+            ModelingSubmissionApi api = modelingSubmissionApi.orElseThrow(() -> new ModelingApiNotPresentException(ModelingSubmissionApi.class));\n+            submission = api.handleModelingSubmission(modelingSubmission, modelingExercise, user, participation);\n+            // The save wrote the foreign key from an id, so the saved submission carries no participation. Both the\n+            // filtering below and the teammates' payload read one, and this handler loaded it with its team above.\n+            submission.setParticipation(participation);\n+            api.hideDetails(submission, user);\n+        }\n+        else if (submission instanceof TextSubmission textSubmission && exercise instanceof TextExercise textExercise) {\n+            TextSubmissionApi api = textSubmissionApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionApi.class));\n+            submission = api.handleTextSubmission(textSubmission, textExercise, user, participation);\n+            submission.setParticipation(participation);\n+            api.hideDetails(submission, user);\n+        }\n+        else {\n+            throw new IllegalArgumentException(\"Submission type '\" + submission.getType() + \"' not allowed.\");\n+        }\n+\n+        if (buildPayload) {\n+            return Optional.of(new SubmissionSyncPayloadDTO(TeamTextSubmissionDTO.of(submission), UserNameDTO.of(user)));\n+        }\n+        return Optional.empty();\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java b/src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java\n@@ -30,33 +30,25 @@\n import org.springframework.web.socket.messaging.SessionSubscribeEvent;\n import org.springframework.web.socket.messaging.SessionUnsubscribeEvent;\n \n-import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.repository.UserRepository;\n import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;\n-import de.tum.cit.aet.artemis.core.dto.UserNameDTO;\n import de.tum.cit.aet.artemis.core.security.SecurityUtils;\n import de.tum.cit.aet.artemis.core.security.websocket.WebsocketTopic;\n import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;\n import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;\n-import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n import de.tum.cit.aet.artemis.exercise.domain.Submission;\n-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n import de.tum.cit.aet.artemis.exercise.dto.SubmissionPatchDTO;\n import de.tum.cit.aet.artemis.exercise.dto.SubmissionPatchPayloadDTO;\n import de.tum.cit.aet.artemis.exercise.dto.SubmissionSyncPayloadDTO;\n import de.tum.cit.aet.artemis.exercise.dto.TeamModelingSubmissionUpdateDTO;\n-import de.tum.cit.aet.artemis.exercise.dto.TeamTextSubmissionDTO;\n import de.tum.cit.aet.artemis.exercise.dto.TeamTextSubmissionUpdateDTO;\n import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n+import de.tum.cit.aet.artemis.exercise.service.TeamSubmissionUpdateService;\n import de.tum.cit.aet.artemis.modeling.api.ModelingSubmissionApi;\n-import de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;\n-import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;\n import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;\n import de.tum.cit.aet.artemis.programming.dto.OnlineTeamStudentDTO;\n import de.tum.cit.aet.artemis.text.api.TextSubmissionApi;\n-import de.tum.cit.aet.artemis.text.config.TextApiNotPresentException;\n-import de.tum.cit.aet.artemis.text.domain.TextExercise;\n import de.tum.cit.aet.artemis.text.domain.TextSubmission;\n \n @Controller\n@@ -96,9 +88,11 @@\n     @Nullable\n     private DistributedMap<String, Instant> lastActionTracker;\n \n+    private final TeamSubmissionUpdateService teamSubmissionUpdateService;\n+\n     public ParticipationTeamWebsocketService(WebsocketMessagingService websocketMessagingService, SimpUserRegistry simpUserRegistry, UserRepository userRepository,\n             StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TextSubmissionApi> textSubmissionApi,\n-            Optional<ModelingSubmissionApi> modelingSubmissionApi, DistributedDataProvider distributedDataProvider) {\n+            Optional<ModelingSubmissionApi> modelingSubmissionApi, DistributedDataProvider distributedDataProvider, TeamSubmissionUpdateService teamSubmissionUpdateService) {\n         this.websocketMessagingService = websocketMessagingService;\n         this.simpUserRegistry = simpUserRegistry;\n         this.userRepository = userRepository;\n@@ -107,6 +101,7 @@\n         this.textSubmissionApi = textSubmissionApi;\n         this.modelingSubmissionApi = modelingSubmissionApi;\n         this.distributedDataProvider = distributedDataProvider;\n+        this.teamSubmissionUpdateService = teamSubmissionUpdateService;\n     }\n \n     /**\n@@ -290,51 +285,13 @@\n      */\n     private void updateSubmission(@DestinationVariable Long participationId, Submission submission, Principal principal, WebsocketTopic topic,\n             @Nullable TeamTextSubmissionUpdateDTO textUpdate) {\n-        // The websocket message carries a real principal, which this keeps; it only stands in if one is missing.\n-        SecurityUtils.setAuthorizationObject();\n-\n-        final StudentParticipation participation = studentParticipationRepository.findByIdWithEagerTeamStudentsElseThrow(participationId);\n-\n-        // user must belong to the team who owns the participation in order to update a submission\n-        if (!participation.isOwnedBy(principal.getName())) {\n-            return;\n-        }\n-\n-        final User user = userRepository.getUserWithAuthorities(principal.getName());\n-        final Exercise exercise = exerciseRepository.findByIdElseThrow(participation.getExercise().getId());\n-        // Only team exercises sync through this endpoint. It consults none of the exam gates the REST save applies, so an\n-        // individual or exam participation must not be saved here.\n-        // A practice participation of a team exercise belongs to a single student, so there is no team to sync with.\n-        if (!exercise.isTeamMode() || exercise.isExamExercise() || participation.isPracticeMode()) {\n-            return;\n-        }\n-\n-        if (submission instanceof ModelingSubmission modelingSubmission && exercise instanceof ModelingExercise modelingExercise) {\n-            ModelingSubmissionApi api = modelingSubmissionApi.orElseThrow(() -> new ModelingApiNotPresentException(ModelingSubmissionApi.class));\n-            submission = api.handleModelingSubmission(modelingSubmission, modelingExercise, user, participation);\n-            // The save wrote the foreign key from an id, so the saved submission carries no participation. Both the\n-            // filtering below and the teammates' payload read one, and this handler loaded it with its team above.\n-            submission.setParticipation(participation);\n-            api.hideDetails(submission, user);\n-        }\n-        else if (submission instanceof TextSubmission textSubmission && exercise instanceof TextExercise textExercise) {\n-            TextSubmissionApi api = textSubmissionApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionApi.class));\n-            submission = api.handleTextSubmission(textSubmission, textExercise, user, participation);\n-            submission.setParticipation(participation);\n-            api.hideDetails(submission, user);\n-        }\n-        else {\n-            throw new IllegalArgumentException(\"Submission type '\" + submission.getType() + \"' not allowed.\");\n-        }\n-\n-        if (textUpdate != null) {\n+        Optional<SubmissionSyncPayloadDTO> payload = teamSubmissionUpdateService.updateSubmission(participationId, submission, principal.getName(), textUpdate != null);\n+        payload.ifPresent(syncPayload -> {\n             // update the last action date for the user and send out list of team members\n             updateValue(getLastActionTracker(), participationId, principal.getName());\n             sendOnlineTeamStudents(participationId);\n-\n-            SubmissionSyncPayloadDTO payload = new SubmissionSyncPayloadDTO(TeamTextSubmissionDTO.of(submission), UserNameDTO.of(user));\n-            websocketMessagingService.sendMessage(topic.at(participationId), payload);\n-        }\n+            websocketMessagingService.sendMessage(topic.at(participationId), syncPayload);\n+        });\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.exercise.service;\n\nimport static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n\nimport java.util.Optional;\n\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.context.annotation.Profile;\nimport org.springframework.stereotype.Service;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.core.dto.UserNameDTO;\nimport de.tum.cit.aet.artemis.core.security.SecurityUtils;\nimport de.tum.cit.aet.artemis.exercise.domain.Exercise;\nimport de.tum.cit.aet.artemis.exercise.domain.Submission;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\nimport de.tum.cit.aet.artemis.exercise.dto.SubmissionSyncPayloadDTO;\nimport de.tum.cit.aet.artemis.exercise.dto.TeamTextSubmissionDTO;\nimport de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\nimport de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\nimport de.tum.cit.aet.artemis.modeling.api.ModelingSubmissionApi;\nimport de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;\nimport de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;\nimport de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;\nimport de.tum.cit.aet.artemis.text.api.TextSubmissionApi;\nimport de.tum.cit.aet.artemis.text.config.TextApiNotPresentException;\nimport de.tum.cit.aet.artemis.text.domain.TextExercise;\nimport de.tum.cit.aet.artemis.text.domain.TextSubmission;\n\n@Service\n@Profile(PROFILE_CORE)\n@Lazy\npublic class TeamSubmissionUpdateService {\n\n    private final UserRepository userRepository;\n\n    private final StudentParticipationRepository studentParticipationRepository;\n\n    private final ExerciseRepository exerciseRepository;\n\n    private final Optional<TextSubmissionApi> textSubmissionApi;\n\n    private final Optional<ModelingSubmissionApi> modelingSubmissionApi;\n\n    public TeamSubmissionUpdateService(UserRepository userRepository, StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository,\n            Optional<TextSubmissionApi> textSubmissionApi, Optional<ModelingSubmissionApi> modelingSubmissionApi) {\n        this.userRepository = userRepository;\n        this.studentParticipationRepository = studentParticipationRepository;\n        this.exerciseRepository = exerciseRepository;\n        this.textSubmissionApi = textSubmissionApi;\n        this.modelingSubmissionApi = modelingSubmissionApi;\n    }\n\n    /**\n     * Updates a modeling or text submission of a team participation\n     *\n     * @param participationId id of participation\n     * @param submission      updated modeling or text submission\n     * @param principalName   name of the user who wants to update the submission\n     * @param buildPayload    whether the payload for the teammates should be built\n     * @return the payload to broadcast to the teammates, or empty if nothing has to be broadcast\n     */\n    public Optional<SubmissionSyncPayloadDTO> updateSubmission(Long participationId, Submission submission, String principalName, boolean buildPayload) {\n        // The websocket message carries a real principal, which this keeps; it only stands in if one is missing.\n        SecurityUtils.setAuthorizationObject();\n\n        final StudentParticipation participation = studentParticipationRepository.findByIdWithEagerTeamStudentsElseThrow(participationId);\n\n        // user must belong to the team who owns the participation in order to update a submission\n        if (!participation.isOwnedBy(principalName)) {\n            return Optional.empty();\n        }\n\n        final User user = userRepository.getUserWithAuthorities(principalName);\n        final Exercise exercise = exerciseRepository.findByIdElseThrow(participation.getExercise().getId());\n        // Only team exercises sync through this endpoint. It consults none of the exam gates the REST save applies, so an\n        // individual or exam participation must not be saved here.\n        // A practice participation of a team exercise belongs to a single student, so there is no team to sync with.\n        if (!exercise.isTeamMode() || exercise.isExamExercise() || participation.isPracticeMode()) {\n            return Optional.empty();\n        }\n\n        if (submission instanceof ModelingSubmission modelingSubmission && exercise instanceof ModelingExercise modelingExercise) {\n            ModelingSubmissionApi api = modelingSubmissionApi.orElseThrow(() -> new ModelingApiNotPresentException(ModelingSubmissionApi.class));\n            submission = api.handleModelingSubmission(modelingSubmission, modelingExercise, user, participation);\n            // The save wrote the foreign key from an id, so the saved submission carries no participation. Both the\n            // filtering below and the teammates' payload read one, and this handler loaded it with its team above.\n            submission.setParticipation(participation);\n            api.hideDetails(submission, user);\n        }\n        else if (submission instanceof TextSubmission textSubmission && exercise instanceof TextExercise textExercise) {\n            TextSubmissionApi api = textSubmissionApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionApi.class));\n            submission = api.handleTextSubmission(textSubmission, textExercise, user, participation);\n            submission.setParticipation(participation);\n            api.hideDetails(submission, user);\n        }\n        else {\n            throw new IllegalArgumentException(\"Submission type '\" + submission.getType() + \"' not allowed.\");\n        }\n\n        if (buildPayload) {\n            return Optional.of(new SubmissionSyncPayloadDTO(TeamTextSubmissionDTO.of(submission), UserNameDTO.of(user)));\n        }\n        return Optional.empty();\n    }\n}\n"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+     "method": "updateSubmission",
+     "new_source": "private void updateSubmission(@DestinationVariable Long participationId, Submission submission, Principal principal, WebsocketTopic topic,\n            @Nullable TeamTextSubmissionUpdateDTO textUpdate) {\n        Optional<SubmissionSyncPayloadDTO> payload = teamSubmissionUpdateService.updateSubmission(participationId, submission, principal.getName(), textUpdate != null);\n        payload.ifPresent(syncPayload -> {\n            // update the last action date for the user and send out list of team members\n            updateValue(getLastActionTracker(), participationId, principal.getName());\n            sendOnlineTeamStudents(participationId);\n            websocketMessagingService.sendMessage(topic.at(participationId), syncPayload);\n        });\n    }",
+     "op": "replace_method",
+     "start_line": 291
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+     "method": "ParticipationTeamWebsocketService",
+     "new_source": "public ParticipationTeamWebsocketService(WebsocketMessagingService websocketMessagingService, SimpUserRegistry simpUserRegistry, UserRepository userRepository,\n            StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TextSubmissionApi> textSubmissionApi,\n            Optional<ModelingSubmissionApi> modelingSubmissionApi, DistributedDataProvider distributedDataProvider, TeamSubmissionUpdateService teamSubmissionUpdateService) {\n        this.websocketMessagingService = websocketMessagingService;\n        this.simpUserRegistry = simpUserRegistry;\n        this.userRepository = userRepository;\n        this.studentParticipationRepository = studentParticipationRepository;\n        this.exerciseRepository = exerciseRepository;\n        this.textSubmissionApi = textSubmissionApi;\n        this.modelingSubmissionApi = modelingSubmissionApi;\n        this.distributedDataProvider = distributedDataProvider;\n        this.teamSubmissionUpdateService = teamSubmissionUpdateService;\n    }",
+     "op": "replace_method",
+     "start_line": 99
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+     "op": "add_members",
+     "position": "fields",
+     "source": "private final TeamSubmissionUpdateService teamSubmissionUpdateService;"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.exercise.service.TeamSubmissionUpdateService"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.domain.User",
+      "de.tum.cit.aet.artemis.core.dto.UserNameDTO",
+      "de.tum.cit.aet.artemis.exercise.domain.Exercise",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.exercise.dto.TeamTextSubmissionDTO",
+      "de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException",
+      "de.tum.cit.aet.artemis.modeling.domain.ModelingExercise",
+      "de.tum.cit.aet.artemis.text.config.TextApiNotPresentException",
+      "de.tum.cit.aet.artemis.text.domain.TextExercise"
+     ],
+     "op": "remove_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 116,
+      "edits": 6,
+      "files": [
+       {
+        "added": 107,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 9,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+        "removed": 52,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 52
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "6 edit(s) applied to 2 file(s) (+116 / -52 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/communication/service/WebsocketMessagingService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/*",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 168,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 168 changed lines, all inside the finding's allowed files (2 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "brain_controller",
+       "god_class"
+      ],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java"
+      ],
+      "measured": {
+       "after": 39,
+       "bar": 46.5,
+       "before": 48,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 38,
+       "bar": 46.5,
+       "before": 48,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the brain_controller: WMC 48 -> 39 (bar 46.5), and no new brain_controller appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 11,
+        "before": 0,
+        "headroom": 36,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse; TeamSubmissionUpdateService.java WMC 0 -> 11 (headroom 36 to 47)."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 20,
+       "calls_removed": 20,
+       "ccn_after": 50,
+       "ccn_before": 48,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 2,
+       "literals_removed": 2,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 2/2 removed string literals and 20/20 removed call names reappear; complexity 48 -> 50 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 503,
+       "errors_before": 497,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+         "line": 31,
+         "message": "Service cannot be resolved to a type",
+         "reason": "Service is imported from library org.springframework.stereotype (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+         "line": 55,
+         "message": "Profile cannot be resolved to a type",
+         "reason": "Profile is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+         "line": 56,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/exercise/service/SubmissionUpdateParticipationScopeTest.java",
+         "line": 26,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/exercise/service/SubmissionUpdateParticipationScopeTest.java",
+         "line": 27,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/exercise/service/SubmissionUpdateParticipationScopeTest.java",
+         "line": 28,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        }
+       ],
+       "excused_count": 6,
+       "jdt_seconds": {
+        "after": 0.78,
+        "before": 2.12
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 3.0,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 6
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 6 unit(s) before and after: 0 new errors (497 before, 503 after, excused 6); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 4.2,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 4 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/exercise/service/ParticipationTeamWebsocketServiceConcurrencyTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/exercise/service/ParticipationTeamWebsocketServiceTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [
+    {
+     "from": "ParticipationTeamWebsocketService.updateSubmission",
+     "to": "TeamSubmissionUpdateService.updateSubmission"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "eea38c1329e76f77",
+   "source": "llm",
+   "summary": "Move the persistence and validation part of updateSubmission into a new TeamSubmissionUpdateService. The websocket controller keeps only the broadcast and tracker updates.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 14223,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5363,
+    "schema_errors": [],
+    "usd": 0.082076
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 14223,
+  "tokens_out": 5363,
+  "usd": 0.082076
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+  "id": "file:cc224f59",
+  "kind": "brain_controller",
+  "position": 7,
+  "title": "ParticipationTeamWebsocketService.java: brain controller, god class, hidden coupling"
+ },
+ "fix": "move_method",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 39,
+  "before": 48,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "brain_controller",
+   "god_class"
+  ],
+  "metric": "wmc",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 107,
+    "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamSubmissionUpdateService.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 9,
+    "path": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+    "removed": 52,
+    "status": "modified"
+   }
+  ],
+  "sha256": "d3308cd94b264f839130fdd747cfbc18a5b593983b72b1163fbe17389da4c3d6"
+ },
+ "predicted": {
+  "after": 38,
+  "bar": 46.5,
+  "before": 48,
+  "metric": "wmc",
+  "source": "what_if"
+ },
+ "proof_hash": "975790c7ca9ba821",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.129,
+   "G2": 0.002,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 3.058,
+   "G6": 0.016,
+   "G7": 0.013,
+   "G8": 4.168,
+   "reanalyze": 1.407
+  },
+  "seconds": 38.769
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

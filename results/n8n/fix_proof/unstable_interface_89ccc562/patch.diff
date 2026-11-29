@@ -1,0 +1,53 @@
+diff --git a/packages/@n8n/di/src/container.interface.ts b/packages/@n8n/di/src/container.interface.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/@n8n/di/src/container.interface.ts
+@@ -0,0 +1,11 @@
++import { Container as ContainerImpl } from './di';
++import type { ServiceIdentifier } from './di';
++
++export interface IContainer {
++	has<T>(type: ServiceIdentifier<T>): boolean;
++	get<T>(type: ServiceIdentifier<T>): T;
++	set<T>(type: ServiceIdentifier<T>, instance: T): void;
++	reset(): void;
++}
++
++export const Container: IContainer = ContainerImpl;
+diff --git a/packages/@n8n/di/src/di.ts b/packages/@n8n/di/src/di.ts
+--- a/packages/@n8n/di/src/di.ts
++++ b/packages/@n8n/di/src/di.ts
+@@ -1,4 +1,5 @@
+ import 'reflect-metadata';
++import type { IContainer } from './container.interface';
+ 
+ /**
+  * Represents a class constructor type that can be instantiated with 'new'
+@@ -47,7 +48,7 @@
+ 	}
+ }
+ 
+-class ContainerClass {
++class ContainerClass implements IContainer {
+ 	/** Stack to track types being resolved to detect circular dependencies */
+ 	private readonly resolutionStack: ServiceIdentifier[] = [];
+ 
+diff --git a/packages/cli/src/workflow-execute-additional-data.ts b/packages/cli/src/workflow-execute-additional-data.ts
+--- a/packages/cli/src/workflow-execute-additional-data.ts
++++ b/packages/cli/src/workflow-execute-additional-data.ts
+@@ -17,7 +17,6 @@
+ import { ExecutionsConfig, GlobalConfig, SsrfProtectionConfig, WorkflowsConfig } from '@n8n/config';
+ import { Time } from '@n8n/constants';
+ import { ExecutionRepository, WorkflowRepository } from '@n8n/db';
+-import { Container } from '@n8n/di';
+ import type { JSONSchema7 } from 'json-schema';
+ import {
+ 	type ExecutionLifecycleHooks,
+@@ -92,6 +91,7 @@
+ import * as WorkflowHelpers from '@/workflow-helpers';
+ import { DeprecatedNodesValidationService } from '@/workflows/deprecated-nodes-validation.service';
+ import { getWorkflowProjectDetailsSafe } from '@/workflows/utils';
++import { Container } from '@n8n/di/src/container.interface';
+ 
+ export function getRunData(
+ 	workflowData: IWorkflowBase,

@@ -1,0 +1,374 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts b/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts\n@@ -0,0 +1,4 @@\n+export interface InstanceAiFeatureFlags {\n+\tconfigEvalsEnabled: boolean;\n+\tinstanceContextEnabled: boolean;\n+}\ndiff --git a/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts b/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts\n--- a/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts\n+++ b/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts\n@@ -17,8 +17,7 @@\n \ttype AssistantSkillReader,\n \ttype HubRunSkills,\n } from './instance-ai-hub-skills';\n-\n-import type { InstanceAiFeatureFlags } from './instance-ai.adapter.service';\n+import type { InstanceAiFeatureFlags } from './instance-ai-adapter.types';\n \n /** Folder ids under `@n8n/instance-ai/skills` that n8n refers to by id. */\n export const SKILLS = {\n",
+   "edits": [
+    {
+     "file": "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts",
+     "op": "create_file",
+     "source": "export interface InstanceAiFeatureFlags {\n\tconfigEvalsEnabled: boolean;\n\tinstanceContextEnabled: boolean;\n}\n"
+    },
+    {
+     "file": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+     "imports": [
+      "import type { InstanceAiFeatureFlags } from './instance-ai.adapter.service';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+     "imports": [
+      "import type { InstanceAiFeatureFlags } from './instance-ai-adapter.types';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 5,
+      "edits": 3,
+      "files": [
+       {
+        "added": 4,
+        "path": "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+        "removed": 2,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "3 edit(s) applied to 2 file(s) (+5 / -2 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/cli/src/modules/instance-ai/approval-review/approval-mode.service.ts",
+       "packages/cli/src/modules/instance-ai/assistant-agent/assistant-agent.provider.ts",
+       "packages/cli/src/modules/instance-ai/eval/failed-execution-portability.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-temporary-workflow.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.adapter.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.service.ts",
+       "packages/cli/src/modules/instance-ai/self-healing/self-healing-agent.service.ts",
+       "packages/cli/src/modules/instance-ai/turn-setup/assistant-turn-environment.factory.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/cli/src/modules/*",
+       "packages/cli/src/modules/instance-ai",
+       "packages/cli/src/modules/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 7,
+      "files": [
+       "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 7 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/cli/src/modules/instance-ai/approval-review/approval-mode.service.ts",
+       "packages/cli/src/modules/instance-ai/assistant-agent/assistant-agent.provider.ts",
+       "packages/cli/src/modules/instance-ai/eval/failed-execution-portability.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-temporary-workflow.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.service.ts",
+       "packages/cli/src/modules/instance-ai/self-healing/self-healing-agent.service.ts",
+       "packages/cli/src/modules/instance-ai/turn-setup/assistant-turn-environment.factory.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts"
+      ],
+      "not_rerun": [
+       "crossing"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on instance-ai-adapter.types.ts instead of instance-ai.adapter.service.ts (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 21,
+       "ccn_before": 21,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 21 -> 21 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 11430,
+       "errors_before": 11430,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 9.5,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 6
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 6 unit(s) before and after: 0 new errors (11430 before, 11430 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "packages/cli/src/modules/instance-ai/__tests__/instance-ai.adapter.service.security.test.ts",
+       "packages/cli/src/modules/instance-ai/__tests__/instance-ai.adapter.service.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "3a019277e1998acb",
+   "source": "llm",
+   "summary": "Add a flags interface module next to the adapter and make instance-ai-skills.service import it instead of the adapter service.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 27635,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1514,
+    "schema_errors": [],
+    "usd": 0.07041
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 27635,
+  "tokens_out": 1514,
+  "usd": 0.07041
+ },
+ "finding": {
+  "file": "packages/cli/src/modules/instance-ai/instance-ai.adapter.service.ts",
+  "id": "crossing:b407afc5",
+  "kind": "crossing",
+  "position": 9,
+  "title": "Crossing: instance-ai.adapter.service.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 4,
+    "path": "packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts",
+    "removed": 2,
+    "status": "modified"
+   }
+  ],
+  "sha256": "8783313bd42ad0c341a3baea2c1dc23836046448a0b8c3d97cd169126cb4cc05"
+ },
+ "predicted": null,
+ "proof_hash": "8887bb5dc022e6e3",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.193,
+   "G2": 0.033,
+   "G3": 0.005,
+   "G4": 0.002,
+   "G5": 9.513,
+   "G6": 0.011,
+   "G7": 0.006,
+   "G8": 0.0,
+   "reanalyze": 2.04
+  },
+  "seconds": 24.548
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

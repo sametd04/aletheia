@@ -1,0 +1,387 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java b/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java\n--- a/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java\n+++ b/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java\n@@ -40,7 +40,7 @@\n import org.keycloak.organization.utils.Organizations;\n import org.keycloak.protocol.oidc.OIDCLoginProtocol;\n import org.keycloak.protocol.oidc.OIDCLoginProtocolFactory;\n-import org.keycloak.protocol.oidc.TokenManager;\n+import org.keycloak.protocol.oidc.TokenScopeSupport;\n import org.keycloak.sessions.AuthenticationSessionModel;\n import org.keycloak.utils.StringUtil;\n \n@@ -374,7 +374,7 @@\n     }\n \n     private static Stream<String> parseScopeParameter(KeycloakSession session, String rawScope) {\n-        return TokenManager.parseScopeParameter(rawScope)\n+        return TokenScopeSupport.parseScopeParameter(rawScope)\n                 .filter(scope -> resolveClientScope(session, scope) != null);\n     }\n \ndiff --git a/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java b/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java\nnew file mode 100644\n--- /dev/null\n+++ b/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java\n@@ -0,0 +1,13 @@\n+package org.keycloak.protocol.oidc;\n+\n+import java.util.stream.Stream;\n+\n+/**\n+ * Stable entry point for scope parsing, so callers do not depend on TokenManager directly.\n+ */\n+public interface TokenScopeSupport {\n+\n+    static Stream<String> parseScopeParameter(String scopeParam) {\n+        return TokenManager.parseScopeParameter(scopeParam);\n+    }\n+}\n",
+   "edits": [
+    {
+     "file": "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java",
+     "op": "create_file",
+     "source": "package org.keycloak.protocol.oidc;\n\nimport java.util.stream.Stream;\n\n/**\n * Stable entry point for scope parsing, so callers do not depend on TokenManager directly.\n */\npublic interface TokenScopeSupport {\n\n    static Stream<String> parseScopeParameter(String scopeParam) {\n        return TokenManager.parseScopeParameter(scopeParam);\n    }\n}"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+     "imports": [
+      "org.keycloak.protocol.oidc.TokenManager"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+     "imports": [
+      "org.keycloak.protocol.oidc.TokenScopeSupport"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+     "method": "parseScopeParameter",
+     "new_source": "    private static Stream<String> parseScopeParameter(KeycloakSession session, String rawScope) {\n        return TokenScopeSupport.parseScopeParameter(rawScope)\n                .filter(scope -> resolveClientScope(session, scope) != null);\n    }",
+     "op": "replace_method",
+     "start_line": 376
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 15,
+      "edits": 4,
+      "files": [
+       {
+        "added": 2,
+        "path": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+        "removed": 2,
+        "status": "modified"
+       },
+       {
+        "added": 13,
+        "path": "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "4 edit(s) applied to 2 file(s) (+15 / -2 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "services/src/main/java/org/keycloak/authorization/common/KeycloakIdentity.java",
+       "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/refresh/OID4VCIRefreshTokenProvider.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/AccessTokenIntrospectionProvider.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/AuthorizationEndpointChecker.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/TokenEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/UserInfoEndpoint.java"
+      ],
+      "allowed_new_dirs": [
+       "services/src/main/java/org/keycloak/protocol/*",
+       "services/src/main/java/org/keycloak/protocol/oidc",
+       "services/src/main/java/org/keycloak/protocol/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 17,
+      "files": [
+       "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 17 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+        "moved": true,
+        "now_depends_on": [
+         "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "services/src/main/java/org/keycloak/authorization/common/KeycloakIdentity.java",
+       "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/refresh/OID4VCIRefreshTokenProvider.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/AccessTokenIntrospectionProvider.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/AuthorizationEndpointChecker.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/TokenEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/endpoints/UserInfoEndpoint.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on TokenScopeSupport.java instead of TokenManager.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 1,
+       "calls_removed": 1,
+       "ccn_after": 41,
+       "ccn_before": 40,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 1/1 removed call names reappear; complexity 40 -> 41 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 102,
+       "errors_before": 102,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 0.6,
+        "before": 1.07
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 1.8,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 9
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 9 unit(s) before and after: 0 new errors (102 before, 102 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (build environment not prepared for this commit)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "services/src/test/java/org/keycloak/protocol/oidc/TokenManagerTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "1e551092156e08b7",
+   "source": "llm",
+   "summary": "Add a small interface in front of TokenManager's scope parsing and point OrganizationScope at it, so OrganizationScope no longer imports TokenManager.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 39762,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1950,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.099024
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 39762,
+  "tokens_out": 1950,
+  "usd": 0.099024
+ },
+ "finding": {
+  "file": "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+  "id": "file:5cd5e280",
+  "kind": "crossing",
+  "position": 7,
+  "title": "TokenManager.java: crossing, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 2,
+    "path": "services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java",
+    "removed": 2,
+    "status": "modified"
+   },
+   {
+    "added": 13,
+    "path": "services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "b169d5a211597827ebc7b4a654789d13b09afdd572c3c2193f6aba0ed5635f92"
+ },
+ "predicted": null,
+ "proof_hash": "9179984dc19700b4",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.068,
+   "G2": 0.001,
+   "G3": 0.002,
+   "G4": 0.001,
+   "G5": 1.835,
+   "G6": 0.013,
+   "G7": 0.01,
+   "G8": 0.0,
+   "reanalyze": 1.346
+  },
+  "seconds": 16.243
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + source-level compile",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (build environment not prepared for this commit).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

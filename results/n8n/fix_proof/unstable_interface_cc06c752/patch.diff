@@ -1,0 +1,44 @@
+diff --git a/packages/workflow/src/interfaces.ts b/packages/workflow/src/interfaces.ts
+--- a/packages/workflow/src/interfaces.ts
++++ b/packages/workflow/src/interfaces.ts
+@@ -45,8 +45,8 @@
+ import type { Result } from '@n8n/utils/result';
+ import type { Workflow } from './workflow';
+ import type { EnvProviderState } from './workflow-data-proxy-env-provider';
+-import type { IRunExecutionData } from './run-execution-data/run-execution-data';
+ import type { RequestPath, RequestUrl } from './request-target';
++import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';
+ 
+ export type { WorkflowExecuteModeValues as WorkflowExecuteMode } from './execution-context';
+ 
+diff --git a/packages/workflow/src/run-execution-data-factory.ts b/packages/workflow/src/run-execution-data-factory.ts
+--- a/packages/workflow/src/run-execution-data-factory.ts
++++ b/packages/workflow/src/run-execution-data-factory.ts
+@@ -14,12 +14,12 @@
+ 	RelatedExecution,
+ 	INode,
+ } from './interfaces';
+-import type { IRunExecutionData } from './run-execution-data/run-execution-data';
+ import type {
+ 	IRunExecutionDataV1,
+ 	RedactionInfo,
+ } from './run-execution-data/run-execution-data.v1';
+ import { generateSecureToken } from './utils';
++import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';
+ 
+ export interface CreateFullRunExecutionDataOptions {
+ 	startData?: {
+diff --git a/packages/workflow/src/run-execution-data/run-execution-data.types.ts b/packages/workflow/src/run-execution-data/run-execution-data.types.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/workflow/src/run-execution-data/run-execution-data.types.ts
+@@ -0,0 +1,9 @@
++import type {
++	IRunExecutionData as CurrentRunExecutionData,
++	IRunExecutionDataAll as AllRunExecutionData,
++} from './run-execution-data';
++
++/** Stable type module for run execution data consumers. */
++export type IRunExecutionData = CurrentRunExecutionData;
++
++export type IRunExecutionDataAll = AllRunExecutionData;

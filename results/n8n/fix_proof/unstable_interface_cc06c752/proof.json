@@ -1,0 +1,600 @@
+{
+ "accepted_attempt": 2,
+ "attempts": [
+  {
+   "diff": "",
+   "edits": [
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.types.ts",
+     "op": "create_file",
+     "source": "import type { IRunExecutionDataV0 } from './run-execution-data.v0';\nimport type { IRunExecutionDataV1 } from './run-execution-data.v1';\n\n/**\n * All the versions of the interface.\n * !!! Only used at the data access layer to handle records saved under older versions. !!!\n * !!! All other code should use the current version, below. !!!\n */\nexport type IRunExecutionDataAll = IRunExecutionDataV0 | IRunExecutionDataV1;\n\nconst __brand = Symbol('brand');\n\n/**\n * Current version of IRunExecutionData.\n */\nexport type IRunExecutionData = IRunExecutionDataV1 & {\n\t[__brand]: 'Use createRunExecutionData factory instead of constructing manually';\n};\n"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "method": "IRunExecutionDataAll",
+     "op": "delete_method",
+     "start_line": 19
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "method": "__brand",
+     "op": "delete_method",
+     "start_line": 21
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "method": "IRunExecutionData",
+     "op": "delete_method",
+     "start_line": 26
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "imports": [
+      "import type { IRunExecutionDataV0 } from './run-execution-data.v0';",
+      "import { runExecutionDataV0ToV1, type IRunExecutionDataV1 } from './run-execution-data.v1';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "imports": [
+      "import { runExecutionDataV0ToV1 } from './run-execution-data.v1';",
+      "import type { IRunExecutionData, IRunExecutionDataAll } from './run-execution-data.types';"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export type { IRunExecutionData, IRunExecutionDataAll } from './run-execution-data.types';\n"
+    },
+    {
+     "file": "packages/workflow/src/interfaces.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/workflow/src/interfaces.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data-factory.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data-factory.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G1",
+   "gates": [
+    {
+     "evidence": {
+      "edit_index": 1,
+      "edits": 11,
+      "error": "edit 2: no method 'IRunExecutionDataAll' starting near line 19 in run-execution-data.ts; methods there: migrateRunExecutionData@30, hasExecutionRunNodes@48"
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "failed",
+     "summary": "Edit 2 of 11 could not be applied: edit 2: no method 'IRunExecutionDataAll' starting near line 19 in run-execution-data.ts; methods there: migrateRunExecutionData@30, hasExecutionRunNodes@48"
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "5f5e7db183fc6675",
+   "source": "llm",
+   "summary": "Move IRunExecutionData types into a new types module and point interfaces.ts and the factory at it, with the subject re-exporting them.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 11376,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 2539,
+    "schema_errors": [],
+    "usd": 0.048142
+   }
+  },
+  {
+   "diff": "diff --git a/packages/workflow/src/interfaces.ts b/packages/workflow/src/interfaces.ts\n--- a/packages/workflow/src/interfaces.ts\n+++ b/packages/workflow/src/interfaces.ts\n@@ -45,8 +45,8 @@\n import type { Result } from '@n8n/utils/result';\n import type { Workflow } from './workflow';\n import type { EnvProviderState } from './workflow-data-proxy-env-provider';\n-import type { IRunExecutionData } from './run-execution-data/run-execution-data';\n import type { RequestPath, RequestUrl } from './request-target';\n+import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';\n \n export type { WorkflowExecuteModeValues as WorkflowExecuteMode } from './execution-context';\n \ndiff --git a/packages/workflow/src/run-execution-data-factory.ts b/packages/workflow/src/run-execution-data-factory.ts\n--- a/packages/workflow/src/run-execution-data-factory.ts\n+++ b/packages/workflow/src/run-execution-data-factory.ts\n@@ -14,12 +14,12 @@\n \tRelatedExecution,\n \tINode,\n } from './interfaces';\n-import type { IRunExecutionData } from './run-execution-data/run-execution-data';\n import type {\n \tIRunExecutionDataV1,\n \tRedactionInfo,\n } from './run-execution-data/run-execution-data.v1';\n import { generateSecureToken } from './utils';\n+import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';\n \n export interface CreateFullRunExecutionDataOptions {\n \tstartData?: {\ndiff --git a/packages/workflow/src/run-execution-data/run-execution-data.types.ts b/packages/workflow/src/run-execution-data/run-execution-data.types.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/workflow/src/run-execution-data/run-execution-data.types.ts\n@@ -0,0 +1,9 @@\n+import type {\n+\tIRunExecutionData as CurrentRunExecutionData,\n+\tIRunExecutionDataAll as AllRunExecutionData,\n+} from './run-execution-data';\n+\n+/** Stable type module for run execution data consumers. */\n+export type IRunExecutionData = CurrentRunExecutionData;\n+\n+export type IRunExecutionDataAll = AllRunExecutionData;\n",
+   "edits": [
+    {
+     "file": "packages/workflow/src/run-execution-data/run-execution-data.types.ts",
+     "op": "create_file",
+     "source": "import type {\n\tIRunExecutionData as CurrentRunExecutionData,\n\tIRunExecutionDataAll as AllRunExecutionData,\n} from './run-execution-data';\n\n/** Stable type module for run execution data consumers. */\nexport type IRunExecutionData = CurrentRunExecutionData;\n\nexport type IRunExecutionDataAll = AllRunExecutionData;\n"
+    },
+    {
+     "file": "packages/workflow/src/interfaces.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/workflow/src/interfaces.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data-factory.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/workflow/src/run-execution-data-factory.ts",
+     "imports": [
+      "import type { IRunExecutionData } from './run-execution-data/run-execution-data.types';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 11,
+      "edits": 5,
+      "files": [
+       {
+        "added": 1,
+        "path": "packages/workflow/src/interfaces.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 1,
+        "path": "packages/workflow/src/run-execution-data-factory.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 9,
+        "path": "packages/workflow/src/run-execution-data/run-execution-data.types.ts",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "5 edit(s) applied to 3 file(s) (+11 / -2 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/db/src/repositories/execution.repository.ts",
+       "packages/cli/src/scaling/job-processor.ts",
+       "packages/cli/src/workflow-runner.ts",
+       "packages/core/src/execution-engine/workflow-execute.ts",
+       "packages/workflow/src/index.ts",
+       "packages/workflow/src/interfaces.ts",
+       "packages/workflow/src/run-execution-data-factory.ts",
+       "packages/workflow/src/run-execution-data/run-execution-data.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/workflow/src/*",
+       "packages/workflow/src/run-execution-data",
+       "packages/workflow/src/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 13,
+      "files": [
+       "packages/workflow/src/interfaces.ts",
+       "packages/workflow/src/run-execution-data-factory.ts",
+       "packages/workflow/src/run-execution-data/run-execution-data.types.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 13 changed lines, all inside the finding's allowed files (8 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/workflow/src/interfaces.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/workflow/src/run-execution-data/run-execution-data.types.ts"
+        ],
+        "still_imports_subject": false
+       },
+       {
+        "file": "packages/workflow/src/run-execution-data-factory.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/workflow/src/run-execution-data/run-execution-data.types.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/db/src/repositories/execution.repository.ts",
+       "packages/cli/src/scaling/job-processor.ts",
+       "packages/cli/src/workflow-runner.ts",
+       "packages/core/src/execution-engine/workflow-execute.ts",
+       "packages/workflow/src/index.ts",
+       "packages/workflow/src/interfaces.ts",
+       "packages/workflow/src/run-execution-data-factory.ts"
+      ],
+      "measured": {
+       "after": 2,
+       "before": 0,
+       "listed": 7,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/workflow/src/run-execution-data/run-execution-data.types.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "2 of 7 listed dependents now depend on run-execution-data.types.ts instead of run-execution-data.ts (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 28,
+       "ccn_before": 28,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 28 -> 28 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/workflow/src/interfaces.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/workflow/src/run-execution-data-factory.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/workflow/src/run-execution-data/run-execution-data.types.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 7856,
+       "errors_before": 7856,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 9.0,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 203
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 203 unit(s) before and after: 0 new errors (7856 before, 7856 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "packages/core/src/execution-engine/__tests__/workflow-execute-process-process-run-execution-data.test.ts",
+       "packages/workflow/test/run-execution-data-factory.test.ts",
+       "packages/workflow/test/run-execution-data/run-execution-data.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (3 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 2,
+   "prompt_sha": "c78f6be527d2debc",
+   "source": "llm",
+   "summary": "Add a type-only interface module for IRunExecutionData and point interfaces.ts and run-execution-data-factory.ts at it instead of run-execution-data.ts.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 12688,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1314,
+    "schema_errors": [],
+    "usd": 0.038516
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 24064,
+  "tokens_out": 3853,
+  "usd": 0.086658
+ },
+ "finding": {
+  "file": "packages/workflow/src/run-execution-data/run-execution-data.ts",
+  "id": "unstable_interface:cc06c752",
+  "kind": "unstable_interface",
+  "position": 8,
+  "title": "Unstable interface: run-execution-data.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 2,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 7,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 1,
+    "path": "packages/workflow/src/interfaces.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 1,
+    "path": "packages/workflow/src/run-execution-data-factory.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 9,
+    "path": "packages/workflow/src/run-execution-data/run-execution-data.types.ts",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "448c2469811690e50658dda4fe668668aefa81b8302c1eb6e7f7506d6c05cef4"
+ },
+ "predicted": null,
+ "proof_hash": "65754c285edd404a",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.39,
+   "G2": 0.017,
+   "G3": 0.004,
+   "G4": 0.002,
+   "G5": 8.966,
+   "G6": 0.149,
+   "G7": 0.328,
+   "G8": 0.0,
+   "reanalyze": 2.389
+  },
+  "seconds": 38.757
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (3 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

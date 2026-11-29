@@ -1,0 +1,64 @@
+diff --git a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
+--- a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
++++ b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
+@@ -71,7 +71,7 @@
+ import org.keycloak.models.IdentityProviderModel;
+ import org.keycloak.models.IdentityProviderQuery;
+ import org.keycloak.models.IdentityProviderType;
+-import org.keycloak.models.IssuedVerifiableCredentialModel;
++import org.keycloak.models.IssuedVerifiableCredential;
+ import org.keycloak.models.KeycloakSession;
+ import org.keycloak.models.ModelException;
+ import org.keycloak.models.ModelIllegalStateException;
+@@ -1564,7 +1564,7 @@
+         return representation;
+     }
+ 
+-    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredentialModel model, String credentialType) {
++    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, String credentialType) {
+         IssuedVerifiableCredentialRepresentation rep = new IssuedVerifiableCredentialRepresentation();
+         rep.setId(model.getId());
+         rep.setUserId(model.getUserId());
+@@ -1576,7 +1576,7 @@
+         return rep;
+     }
+ 
+-    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredentialModel model, KeycloakSession session, RealmModel realm) {
++    public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredential model, KeycloakSession session, RealmModel realm) {
+         String credentialType = null;
+         UserVerifiableCredentialModel vcModel = session.users().getVerifiableCredentialById(model.getVerifiableCredentialId());
+         if (vcModel != null) {
+diff --git a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java
+new file mode 100644
+--- /dev/null
++++ b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredential.java
+@@ -0,0 +1,18 @@
++package org.keycloak.models;
++
++public interface IssuedVerifiableCredential {
++
++    String getId();
++
++    String getUserId();
++
++    String getVerifiableCredentialId();
++
++    Long getIssuedAt();
++
++    Long getExpiresAt();
++
++    String getClientId();
++
++    String getRevision();
++}
+diff --git a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java
+--- a/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java
++++ b/server-spi/src/main/java/org/keycloak/models/IssuedVerifiableCredentialModel.java
+@@ -1,6 +1,6 @@
+ package org.keycloak.models;
+ 
+-public class IssuedVerifiableCredentialModel {
++public class IssuedVerifiableCredentialModel implements IssuedVerifiableCredential {
+ 
+     private String id;
+     private String userId;

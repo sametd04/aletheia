@@ -1,0 +1,32 @@
+diff --git a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java
+--- a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java
++++ b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java
+@@ -16,6 +16,8 @@
+  */
+ 
+ package org.keycloak.authentication.forms;
++
++import static org.keycloak.services.managers.AuthenticationManagerConstants.NEW_USER_REGISTERED;
+ 
+ import java.util.List;
+ import java.util.function.Consumer;
+@@ -60,8 +62,6 @@
+ import org.keycloak.userprofile.UserProfileProvider;
+ import org.keycloak.userprofile.ValidationException;
+ 
+-import static org.keycloak.services.managers.AuthenticationManager.NEW_USER_REGISTERED;
+-
+ /**
+  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
+  * @version $Revision: 1 $
+diff --git a/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java
+new file mode 100644
+--- /dev/null
++++ b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java
+@@ -0,0 +1,6 @@
++package org.keycloak.services.managers;
++
++public interface AuthenticationManagerConstants {
++
++    String NEW_USER_REGISTERED = AuthenticationManager.NEW_USER_REGISTERED;
++}

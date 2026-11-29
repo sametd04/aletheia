@@ -49,8 +49,22 @@ class Manifests:
 
 
 def read_manifests(repo: str, sha: str) -> Manifests:
-    paths = _list_manifest_paths(repo, sha)
-    texts = _read_texts(repo, sha, paths)
+    return build_manifests(read_manifest_texts(repo, sha))
+
+
+def read_manifest_texts(repo: str, sha: str) -> dict[str, str]:
+    """path -> text of every manifest read_manifests uses (package.json, pom.xml, boundaries baseline) at `sha`."""
+    return _read_texts(repo, sha, _list_manifest_paths(repo, sha))
+
+
+def is_manifest_path(path: str) -> bool:
+    """True for the paths read_manifest_texts reads (Fix Proof rebuilds Manifests when a patch touches one)."""
+    return (path.endswith(("/package.json", "/pom.xml")) or path in ("package.json", "pom.xml", BASELINE_FILE)) \
+        and not SKIP_DIRS.search(path)
+
+
+def build_manifests(texts: dict[str, str]) -> Manifests:
+    """Manifests from manifest texts (pure; read_manifests = read_manifest_texts + build_manifests)."""
     npm = _npm_units({p: t for p, t in texts.items() if p.endswith("package.json")})
     mvn = _maven_units({p: t for p, t in texts.items() if p.endswith("pom.xml")})
     kind, units = ("npm", npm) if len(npm) >= len(mvn) else ("maven", mvn)
@@ -62,8 +76,7 @@ def read_manifests(repo: str, sha: str) -> Manifests:
 def _list_manifest_paths(repo: str, sha: str) -> list[str]:
     out = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only", sha], check=True, capture_output=True,
                          encoding="utf-8", errors="replace").stdout.splitlines()
-    return sorted(p for p in out if (p.endswith(("/package.json", "/pom.xml")) or p in ("package.json", "pom.xml", BASELINE_FILE))
-                  and not SKIP_DIRS.search(p))
+    return sorted(p for p in out if is_manifest_path(p))
 
 
 def _read_texts(repo: str, sha: str, paths: list[str]) -> dict[str, str]:

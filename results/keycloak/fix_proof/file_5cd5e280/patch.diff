@@ -1,0 +1,39 @@
+diff --git a/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java b/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java
+--- a/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java
++++ b/services/src/main/java/org/keycloak/organization/protocol/mappers/oidc/OrganizationScope.java
+@@ -40,7 +40,7 @@
+ import org.keycloak.organization.utils.Organizations;
+ import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+ import org.keycloak.protocol.oidc.OIDCLoginProtocolFactory;
+-import org.keycloak.protocol.oidc.TokenManager;
++import org.keycloak.protocol.oidc.TokenScopeSupport;
+ import org.keycloak.sessions.AuthenticationSessionModel;
+ import org.keycloak.utils.StringUtil;
+ 
+@@ -374,7 +374,7 @@
+     }
+ 
+     private static Stream<String> parseScopeParameter(KeycloakSession session, String rawScope) {
+-        return TokenManager.parseScopeParameter(rawScope)
++        return TokenScopeSupport.parseScopeParameter(rawScope)
+                 .filter(scope -> resolveClientScope(session, scope) != null);
+     }
+ 
+diff --git a/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java b/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java
+new file mode 100644
+--- /dev/null
++++ b/services/src/main/java/org/keycloak/protocol/oidc/TokenScopeSupport.java
+@@ -0,0 +1,13 @@
++package org.keycloak.protocol.oidc;
++
++import java.util.stream.Stream;
++
++/**
++ * Stable entry point for scope parsing, so callers do not depend on TokenManager directly.
++ */
++public interface TokenScopeSupport {
++
++    static Stream<String> parseScopeParameter(String scopeParam) {
++        return TokenManager.parseScopeParameter(scopeParam);
++    }
++}

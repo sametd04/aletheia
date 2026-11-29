@@ -1,0 +1,22 @@
+diff --git a/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts b/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/cli/src/modules/instance-ai/instance-ai-adapter.types.ts
+@@ -0,0 +1,4 @@
++export interface InstanceAiFeatureFlags {
++	configEvalsEnabled: boolean;
++	instanceContextEnabled: boolean;
++}
+diff --git a/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts b/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts
+--- a/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts
++++ b/packages/cli/src/modules/instance-ai/instance-ai-skills.service.ts
+@@ -17,8 +17,7 @@
+ 	type AssistantSkillReader,
+ 	type HubRunSkills,
+ } from './instance-ai-hub-skills';
+-
+-import type { InstanceAiFeatureFlags } from './instance-ai.adapter.service';
++import type { InstanceAiFeatureFlags } from './instance-ai-adapter.types';
+ 
+ /** Folder ids under `@n8n/instance-ai/skills` that n8n refers to by id. */
+ export const SKILLS = {

@@ -1,0 +1,48 @@
+diff --git a/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts b/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts
+--- a/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts
++++ b/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts
+@@ -40,7 +40,6 @@
+ 	IAgentConfigurationTelemetryProperties,
+ } from './agent-telemetry.types';
+ import { AgentUsageTelemetryService } from './agent-usage-telemetry.service';
+-import type { AgentThreadAccess } from './entities/agent-execution-thread.entity';
+ import type { AgentChatSurface, AgentSessionMode } from './utils/agent-thread-access';
+ import {
+ 	isTaskRunMemoryResourceId,
+@@ -107,6 +106,7 @@
+ import { executionsToMessagesDto } from './utils/execution-to-message-mapper';
+ import type { AgentExecution } from './entities/agent-execution.entity';
+ import { encodeChatHistoryCursor, type ChatHistoryPageRequest } from './utils/chat-history-page';
++import type { AgentThreadAccessShape as AgentThreadAccess } from './entities/agent-thread-access';
+ 
+ /** Written on a manual task run so a later approval can rebuild that starter's runtime. */
+ const TASK_RUN_STARTER_USER_KEY = 'n8nTaskRunStarterUserId';
+diff --git a/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts b/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts
+--- a/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts
++++ b/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts
+@@ -5,6 +5,7 @@
+ import { AgentHistory } from './agent-history.entity';
+ import { Agent } from './agent.entity';
+ import type { StoredAgentTaskStop } from '../types/agent-task-stop';
++import type { AgentThreadAccessShape } from './agent-thread-access';
+ 
+ /**
+  * One conversation between a user and an agent. Aggregates per-session
+@@ -20,7 +21,7 @@
+  * Both use the same `threadId` value but serve different layers.
+  */
+ @Entity({ name: 'agent_execution_threads' })
+-export class AgentExecutionThread extends WithTimestampsAndStringId {
++export class AgentExecutionThread extends WithTimestampsAndStringId implements AgentThreadAccessShape {
+ 	@JsonColumn({ nullable: true, comment: 'Latest task stop boundary' })
+ 	taskStop: StoredAgentTaskStop | null;
+ 
+diff --git a/packages/cli/src/modules/agents/entities/agent-thread-access.ts b/packages/cli/src/modules/agents/entities/agent-thread-access.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/cli/src/modules/agents/entities/agent-thread-access.ts
+@@ -0,0 +1,4 @@
++export interface AgentThreadAccessShape {
++	ownerId: string | null;
++	accessScope: 'user' | 'project';
++}

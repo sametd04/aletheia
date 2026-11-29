@@ -1,0 +1,283 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/server-spi-private/pom.xml b/server-spi-private/pom.xml\n--- a/server-spi-private/pom.xml\n+++ b/server-spi-private/pom.xml\n@@ -95,6 +95,10 @@\n             <artifactId>hamcrest</artifactId>\n             <scope>test</scope>\n         </dependency>\n+        <dependency>\n+            <groupId>org.keycloak</groupId>\n+            <artifactId>keycloak-common</artifactId>\n+        </dependency>\n     </dependencies>\n \n     <build>\n",
+   "edits": [
+    {
+     "artifact_id": "keycloak-common",
+     "file": "server-spi-private/pom.xml",
+     "group_id": "org.keycloak",
+     "op": "add_maven_dependency",
+     "version": null
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 4,
+      "edits": 1,
+      "files": [
+       {
+        "added": 4,
+        "path": "server-spi-private/pom.xml",
+        "removed": 0,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 0
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "1 edit(s) applied to 1 file(s) (+4 / -0 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "server-spi-private/pom.xml"
+      ],
+      "allowed_new_dirs": [],
+      "caps": {
+       "changed_lines": 200,
+       "files": 1,
+       "new_files": 0
+      },
+      "changed_lines": 4,
+      "files": [
+       "server-spi-private/pom.xml"
+      ],
+      "strategy": "declare_dependency"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "1 file(s), 4 changed lines, all inside the finding's allowed files (1 allowed, caps 1 files / 0 new / 200 lines for declare_dependency)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "rule_divergence"
+      ],
+      "lead": [
+       "rule_divergence",
+       "keycloak-server-spi-private|keycloak-common|transitive-only"
+      ],
+      "measured": {
+       "after": 0,
+       "before": 1,
+       "metric": "divergences"
+      },
+      "not_rerun": [],
+      "predicted": {
+       "after": 0,
+       "before": 1,
+       "metric": "divergences",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the rule_divergence: divergences 1 -> 0, and no new rule_divergence appears."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 0,
+       "ccn_before": 0,
+       "ccn_delta_max": 4,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 0
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 0 -> 0 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {},
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "not_applicable",
+     "summary": "No Java or TypeScript file changed; nothing to compile."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": null,
+   "source": "deterministic",
+   "summary": "declare keycloak-common in server-spi-private/pom.xml",
+   "usage": {}
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 0,
+  "model": null,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "usd": 0
+ },
+ "finding": {
+  "file": "server-spi-private/pom.xml",
+  "id": "rule_divergence:37cd1aa0",
+  "kind": "rule_divergence",
+  "position": 10,
+  "title": "Breaks the declared dependencies: keycloak-server-spi-private -> keycloak-common (transitive-only, 62 file(s))"
+ },
+ "fix": "declare_dependency",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 0,
+  "before": 1,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "rule_divergence"
+  ],
+  "metric": "divergences",
+  "not_rerun": []
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "calls into libraries and the full build (no project build ran)",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 4,
+    "path": "server-spi-private/pom.xml",
+    "removed": 0,
+    "status": "modified"
+   }
+  ],
+  "sha256": "17aedc5595d903a3590a94e14e0146ebaa0c1dc9490066c6d4e247069a156c6d"
+ },
+ "predicted": {
+  "after": 0,
+  "before": 1,
+  "metric": "divergences",
+  "source": "what_if"
+ },
+ "proof_hash": "037fd207bd3c7654",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 0,
+ "timing": {
+  "per_gate": {
+   "G1": 0.043,
+   "G2": 0.0,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 0.0,
+   "G6": 0.001,
+   "G7": 0.0,
+   "G8": 0.0,
+   "reanalyze": 1.532
+  },
+  "seconds": 1.631
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural",
+  "level": 1,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

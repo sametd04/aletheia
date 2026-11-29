@@ -1,0 +1,471 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/@n8n/api-types/src/index.ts b/packages/@n8n/api-types/src/index.ts\n--- a/packages/@n8n/api-types/src/index.ts\n+++ b/packages/@n8n/api-types/src/index.ts\n@@ -285,19 +285,6 @@\n \ttype InsightsDateRange,\n \ttype RestrictedInsightsByTime,\n } from './schemas/insights.schema';\n-\n-export {\n-\tROLE,\n-\ttype Role,\n-\ttype User,\n-\ttype UsersList,\n-\ttype UsersListStatusCounts,\n-\ttype UserProject,\n-\tusersListSchema,\n-\tusersListStatusCountsSchema,\n-\tuserBaseSchema,\n-\tuserDetailSchema,\n-} from './schemas/user.schema';\n \n export {\n \tChangeEmailResponseSchema,\n@@ -1180,3 +1167,18 @@\n \tToolTestCapability,\n \tAgentTestRunToolsResponse,\n } from './schemas/agent-safe-testing.schema';\n+\n+export {\n+\tROLE,\n+\ttype Role,\n+\ttype User,\n+\ttype UsersList,\n+\ttype UsersListStatusCounts,\n+\ttype UserProject,\n+\tusersListSchema,\n+\tusersListStatusCountsSchema,\n+\tuserBaseSchema,\n+\tuserDetailSchema,\n+\tuserProjectSchema,\n+\troleSchema,\n+} from './schemas/user.types';\ndiff --git a/packages/@n8n/api-types/src/schemas/user.schema.ts b/packages/@n8n/api-types/src/schemas/user.schema.ts\n--- a/packages/@n8n/api-types/src/schemas/user.schema.ts\n+++ b/packages/@n8n/api-types/src/schemas/user.schema.ts\n@@ -1,72 +1,2 @@\n-import { projectRoleSchema } from '@n8n/permissions';\n-import { z } from 'zod';\n \n-import { projectIconSchema } from './project.schema';\n-import { userSettingsSchema } from './user-settings.schema';\n-\n-export const ROLE = {\n-\tOwner: 'global:owner',\n-\tMember: 'global:member',\n-\tAdmin: 'global:admin',\n-\tChatUser: 'global:chatUser',\n-\tDefault: 'default', // default user with no email when setting up instance\n-} as const;\n-\n-export type Role = (typeof ROLE)[keyof typeof ROLE];\n-\n-// A user's global role: either 'default' or a namespaced slug like 'global:owner'.\n-export const roleSchema = z.string().regex(/^(global:.+|default)$/);\n-\n-export const userProjectSchema = z.object({\n-\tid: z.string(),\n-\trole: projectRoleSchema,\n-\tname: z.string(),\n-\ticon: projectIconSchema.nullable().optional(),\n-});\n-\n-export const userBaseSchema = z.object({\n-\tid: z.string(),\n-\tfirstName: z.string().nullable().optional(),\n-\tlastName: z.string().nullable().optional(),\n-\temail: z.string().email().nullable().optional(),\n-\trole: roleSchema.optional(),\n-});\n-\n-export const userDetailSchema = userBaseSchema.extend({\n-\tisPending: z.boolean().optional(),\n-\tisOwner: z.boolean().optional(),\n-\tsignInType: z.string().optional(),\n-\tsettings: userSettingsSchema.nullable().optional(),\n-\tpersonalizationAnswers: z.object({}).passthrough().nullable().optional(),\n-\tprojectRelations: z.array(userProjectSchema).nullable().optional(),\n-\tmfaEnabled: z.boolean().optional(),\n-\tlastActiveAt: z.string().nullable().optional(),\n-\tinviteAcceptUrl: z.string().optional(),\n-\tisManagedByEnv: z.boolean().optional(),\n-\t/** True when the user cannot sign in, for example after SCIM deprovisioning. */\n-\tdisabled: z.boolean().optional(),\n-});\n-\n-/**\n- * Number of users in each tab of the users list. The counts use every list\n- * filter except the status filter, so the tab labels do not change when the\n- * client switches tabs.\n- */\n-export const usersListStatusCountsSchema = z.object({\n-\tall: z.number(),\n-\tactive: z.number(),\n-\tdeactivated: z.number(),\n-});\n-\n-export const usersListSchema = z.object({\n-\t/** Number of users that match every filter. */\n-\tcount: z.number(),\n-\titems: z.array(userDetailSchema),\n-\t/** Only when the request sets `includeStatusCounts`. */\n-\tstatusCounts: usersListStatusCountsSchema.optional(),\n-});\n-\n-export type User = z.infer<typeof userDetailSchema>;\n-export type UsersList = z.infer<typeof usersListSchema>;\n-export type UsersListStatusCounts = z.infer<typeof usersListStatusCountsSchema>;\n-export type UserProject = z.infer<typeof userProjectSchema>;\n+export * from './user.types';\ndiff --git a/packages/@n8n/api-types/src/schemas/user.types.ts b/packages/@n8n/api-types/src/schemas/user.types.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/@n8n/api-types/src/schemas/user.types.ts\n@@ -0,0 +1,72 @@\n+import { projectRoleSchema } from '@n8n/permissions';\n+import { z } from 'zod';\n+\n+import { projectIconSchema } from './project.schema';\n+import { userSettingsSchema } from './user-settings.schema';\n+\n+export const ROLE = {\n+\tOwner: 'global:owner',\n+\tMember: 'global:member',\n+\tAdmin: 'global:admin',\n+\tChatUser: 'global:chatUser',\n+\tDefault: 'default', // default user with no email when setting up instance\n+} as const;\n+\n+export type Role = (typeof ROLE)[keyof typeof ROLE];\n+\n+// A user's global role: either 'default' or a namespaced slug like 'global:owner'.\n+export const roleSchema = z.string().regex(/^(global:.+|default)$/);\n+\n+export const userProjectSchema = z.object({\n+\tid: z.string(),\n+\trole: projectRoleSchema,\n+\tname: z.string(),\n+\ticon: projectIconSchema.nullable().optional(),\n+});\n+\n+export const userBaseSchema = z.object({\n+\tid: z.string(),\n+\tfirstName: z.string().nullable().optional(),\n+\tlastName: z.string().nullable().optional(),\n+\temail: z.string().email().nullable().optional(),\n+\trole: roleSchema.optional(),\n+});\n+\n+export const userDetailSchema = userBaseSchema.extend({\n+\tisPending: z.boolean().optional(),\n+\tisOwner: z.boolean().optional(),\n+\tsignInType: z.string().optional(),\n+\tsettings: userSettingsSchema.nullable().optional(),\n+\tpersonalizationAnswers: z.object({}).passthrough().nullable().optional(),\n+\tprojectRelations: z.array(userProjectSchema).nullable().optional(),\n+\tmfaEnabled: z.boolean().optional(),\n+\tlastActiveAt: z.string().nullable().optional(),\n+\tinviteAcceptUrl: z.string().optional(),\n+\tisManagedByEnv: z.boolean().optional(),\n+\t/** True when the user cannot sign in, for example after SCIM deprovisioning. */\n+\tdisabled: z.boolean().optional(),\n+});\n+\n+/**\n+ * Number of users in each tab of the users list. The counts use every list\n+ * filter except the status filter, so the tab labels do not change when the\n+ * client switches tabs.\n+ */\n+export const usersListStatusCountsSchema = z.object({\n+\tall: z.number(),\n+\tactive: z.number(),\n+\tdeactivated: z.number(),\n+});\n+\n+export const usersListSchema = z.object({\n+\t/** Number of users that match every filter. */\n+\tcount: z.number(),\n+\titems: z.array(userDetailSchema),\n+\t/** Only when the request sets `includeStatusCounts`. */\n+\tstatusCounts: usersListStatusCountsSchema.optional(),\n+});\n+\n+export type User = z.infer<typeof userDetailSchema>;\n+export type UsersList = z.infer<typeof usersListSchema>;\n+export type UsersListStatusCounts = z.infer<typeof usersListStatusCountsSchema>;\n+export type UserProject = z.infer<typeof userProjectSchema>;\n",
+   "edits": [
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.types.ts",
+     "op": "create_file",
+     "source": "import { projectRoleSchema } from '@n8n/permissions';\nimport { z } from 'zod';\n\nimport { projectIconSchema } from './project.schema';\nimport { userSettingsSchema } from './user-settings.schema';\n\nexport const ROLE = {\n\tOwner: 'global:owner',\n\tMember: 'global:member',\n\tAdmin: 'global:admin',\n\tChatUser: 'global:chatUser',\n\tDefault: 'default', // default user with no email when setting up instance\n} as const;\n\nexport type Role = (typeof ROLE)[keyof typeof ROLE];\n\n// A user's global role: either 'default' or a namespaced slug like 'global:owner'.\nexport const roleSchema = z.string().regex(/^(global:.+|default)$/);\n\nexport const userProjectSchema = z.object({\n\tid: z.string(),\n\trole: projectRoleSchema,\n\tname: z.string(),\n\ticon: projectIconSchema.nullable().optional(),\n});\n\nexport const userBaseSchema = z.object({\n\tid: z.string(),\n\tfirstName: z.string().nullable().optional(),\n\tlastName: z.string().nullable().optional(),\n\temail: z.string().email().nullable().optional(),\n\trole: roleSchema.optional(),\n});\n\nexport const userDetailSchema = userBaseSchema.extend({\n\tisPending: z.boolean().optional(),\n\tisOwner: z.boolean().optional(),\n\tsignInType: z.string().optional(),\n\tsettings: userSettingsSchema.nullable().optional(),\n\tpersonalizationAnswers: z.object({}).passthrough().nullable().optional(),\n\tprojectRelations: z.array(userProjectSchema).nullable().optional(),\n\tmfaEnabled: z.boolean().optional(),\n\tlastActiveAt: z.string().nullable().optional(),\n\tinviteAcceptUrl: z.string().optional(),\n\tisManagedByEnv: z.boolean().optional(),\n\t/** True when the user cannot sign in, for example after SCIM deprovisioning. */\n\tdisabled: z.boolean().optional(),\n});\n\n/**\n * Number of users in each tab of the users list. The counts use every list\n * filter except the status filter, so the tab labels do not change when the\n * client switches tabs.\n */\nexport const usersListStatusCountsSchema = z.object({\n\tall: z.number(),\n\tactive: z.number(),\n\tdeactivated: z.number(),\n});\n\nexport const usersListSchema = z.object({\n\t/** Number of users that match every filter. */\n\tcount: z.number(),\n\titems: z.array(userDetailSchema),\n\t/** Only when the request sets `includeStatusCounts`. */\n\tstatusCounts: usersListStatusCountsSchema.optional(),\n});\n\nexport type User = z.infer<typeof userDetailSchema>;\nexport type UsersList = z.infer<typeof usersListSchema>;\nexport type UsersListStatusCounts = z.infer<typeof usersListStatusCountsSchema>;\nexport type UserProject = z.infer<typeof userProjectSchema>;"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "imports": [
+      "import { projectRoleSchema } from '@n8n/permissions';",
+      "import { z } from 'zod';",
+      "import { projectIconSchema } from './project.schema';",
+      "import { userSettingsSchema } from './user-settings.schema';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "ROLE",
+     "op": "delete_method",
+     "start_line": 7
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "Role",
+     "op": "delete_method",
+     "start_line": 15
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "roleSchema",
+     "op": "delete_method",
+     "start_line": 18
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "userProjectSchema",
+     "op": "delete_method",
+     "start_line": 20
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "userBaseSchema",
+     "op": "delete_method",
+     "start_line": 27
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "userDetailSchema",
+     "op": "delete_method",
+     "start_line": 35
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "usersListStatusCountsSchema",
+     "op": "delete_method",
+     "start_line": 55
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "usersListSchema",
+     "op": "delete_method",
+     "start_line": 61
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "User",
+     "op": "delete_method",
+     "start_line": 69
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "UsersList",
+     "op": "delete_method",
+     "start_line": 70
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "UsersListStatusCounts",
+     "op": "delete_method",
+     "start_line": 71
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "method": "UserProject",
+     "op": "delete_method",
+     "start_line": 72
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export * from './user.types';"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "imports": [
+      {
+       "from": "./schemas/user.schema"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export {\n\tROLE,\n\ttype Role,\n\ttype User,\n\ttype UsersList,\n\ttype UsersListStatusCounts,\n\ttype UserProject,\n\tusersListSchema,\n\tusersListStatusCountsSchema,\n\tuserBaseSchema,\n\tuserDetailSchema,\n\tuserProjectSchema,\n\troleSchema,\n} from './schemas/user.types';"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 88,
+      "edits": 17,
+      "files": [
+       {
+        "added": 15,
+        "path": "packages/@n8n/api-types/src/index.ts",
+        "removed": 13,
+        "status": "modified"
+       },
+       {
+        "added": 1,
+        "path": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+        "removed": 71,
+        "status": "modified"
+       },
+       {
+        "added": 72,
+        "path": "packages/@n8n/api-types/src/schemas/user.types.ts",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 84
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "17 edit(s) applied to 3 file(s) (+88 / -84 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/@n8n/api-types/src/schemas/user.schema.ts",
+       "packages/cli/src/controllers/users.controller.ts",
+       "packages/frontend/editor-ui/src/Interface.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/@n8n/api-types/src/*",
+       "packages/@n8n/api-types/src/schemas",
+       "packages/@n8n/api-types/src/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 172,
+      "files": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/@n8n/api-types/src/schemas/user.schema.ts",
+       "packages/@n8n/api-types/src/schemas/user.types.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 172 changed lines, all inside the finding's allowed files (4 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/@n8n/api-types/src/schemas/user.types.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/cli/src/controllers/users.controller.ts",
+       "packages/frontend/editor-ui/src/Interface.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 3,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/@n8n/api-types/src/schemas/user.types.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 3 listed dependents now depend on user.types.ts instead of user.schema.ts (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 11,
+       "calls_removed": 11,
+       "ccn_after": 0,
+       "ccn_before": 0,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 5,
+       "literals_removed": 5,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 5/5 removed string literals and 11/11 removed call names reappear; complexity 0 -> 0 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/schemas/user.types.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 14981,
+       "errors_before": 14981,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 9.4,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 40
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 40 unit(s) before and after: 0 new errors (14981 before, 14981 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "packages/@n8n/api-types/src/schemas/__tests__/user.schema.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "01ee22f02ac155f7",
+   "source": "llm",
+   "summary": "Move the user schema definitions into a new user.types.ts, turn user.schema.ts into a thin re-export of it, and point index.ts at the new file.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 8841,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 4229,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.059972
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 8841,
+  "tokens_out": 4229,
+  "usd": 0.059972
+ },
+ "finding": {
+  "file": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+  "id": "unstable_interface:7a2761bf",
+  "kind": "unstable_interface",
+  "position": 10,
+  "title": "Unstable interface: user.schema.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 3,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 15,
+    "path": "packages/@n8n/api-types/src/index.ts",
+    "removed": 13,
+    "status": "modified"
+   },
+   {
+    "added": 1,
+    "path": "packages/@n8n/api-types/src/schemas/user.schema.ts",
+    "removed": 71,
+    "status": "modified"
+   },
+   {
+    "added": 72,
+    "path": "packages/@n8n/api-types/src/schemas/user.types.ts",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "0df2418b1ebda348c7e8cad8895e72d83077e622df392ae5879d8f230055e27e"
+ },
+ "predicted": null,
+ "proof_hash": "76e30a9db8245c43",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.095,
+   "G2": 0.001,
+   "G3": 0.004,
+   "G4": 0.002,
+   "G5": 9.399,
+   "G6": 0.027,
+   "G7": 0.02,
+   "G8": 0.0,
+   "reanalyze": 1.662
+  },
+  "seconds": 37.969
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

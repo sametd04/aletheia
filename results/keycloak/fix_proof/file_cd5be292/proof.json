@@ -1,0 +1,669 @@
+{
+ "accepted_attempt": 2,
+ "attempts": [
+  {
+   "diff": "diff --git a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n--- a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n+++ b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n@@ -16,6 +16,8 @@\n  */\n \n package org.keycloak.authentication.forms;\n+\n+import static org.keycloak.services.managers.AuthenticationManagerConstants.NEW_USER_REGISTERED;\n \n import java.util.List;\n import java.util.function.Consumer;\n@@ -60,8 +62,6 @@\n import org.keycloak.userprofile.UserProfileProvider;\n import org.keycloak.userprofile.ValidationException;\n \n-import static org.keycloak.services.managers.AuthenticationManager.NEW_USER_REGISTERED;\n-\n /**\n  * @author <a href=\"mailto:bill@burkecentral.com\">Bill Burke</a>\n  * @version $Revision: 1 $\ndiff --git a/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java b/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java\n--- a/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java\n+++ b/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java\n@@ -140,7 +140,7 @@\n  * @author <a href=\"mailto:bill@burkecentral.com\">Bill Burke</a>\n  * @version $Revision: 1 $\n  */\n-public class AuthenticationManager {\n+public class AuthenticationManager implements AuthenticationManagerConstants {\n     public static final String SET_REDIRECT_URI_AFTER_REQUIRED_ACTIONS= \"SET_REDIRECT_URI_AFTER_REQUIRED_ACTIONS\";\n     public static final String END_AFTER_REQUIRED_ACTIONS = \"END_AFTER_REQUIRED_ACTIONS\";\n     public static final String INVALIDATE_ACTION_TOKEN = \"INVALIDATE_ACTION_TOKEN\";\ndiff --git a/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java\nnew file mode 100644\n--- /dev/null\n+++ b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java\n@@ -0,0 +1,6 @@\n+package org.keycloak.services.managers;\n+\n+public interface AuthenticationManagerConstants {\n+\n+    String NEW_USER_REGISTERED = AuthenticationManager.NEW_USER_REGISTERED;\n+}\n",
+   "edits": [
+    {
+     "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+     "op": "create_file",
+     "source": "package org.keycloak.services.managers;\n\npublic interface AuthenticationManagerConstants {\n\n    String NEW_USER_REGISTERED = AuthenticationManager.NEW_USER_REGISTERED;\n}\n"
+    },
+    {
+     "class": "AuthenticationManager",
+     "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+     "new_header": "public class AuthenticationManager implements AuthenticationManagerConstants {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+     "imports": [
+      "static org.keycloak.services.managers.AuthenticationManager.NEW_USER_REGISTERED"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+     "imports": [
+      "static org.keycloak.services.managers.AuthenticationManagerConstants.NEW_USER_REGISTERED"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G4",
+   "gates": [
+    {
+     "evidence": {
+      "added": 9,
+      "edits": 4,
+      "files": [
+       {
+        "added": 2,
+        "path": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "removed": 2,
+        "status": "modified"
+       },
+       {
+        "added": 1,
+        "path": "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 6,
+        "path": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 3
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "4 edit(s) applied to 3 file(s) (+9 / -3 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "services/src/main/java/org/keycloak/authentication/AuthenticationProcessor.java",
+       "services/src/main/java/org/keycloak/authentication/authenticators/browser/CookieAuthenticator.java",
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/broker/saml/SAMLEndpoint.java",
+       "services/src/main/java/org/keycloak/organization/utils/Organizations.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/issuance/OID4VCIssuerEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java"
+      ],
+      "allowed_new_dirs": [
+       "services/src/main/java/org/keycloak/services/*",
+       "services/src/main/java/org/keycloak/services/managers",
+       "services/src/main/java/org/keycloak/services/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 12,
+      "files": [
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 12 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "moved": true,
+        "now_depends_on": [
+         "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "services/src/main/java/org/keycloak/authentication/AuthenticationProcessor.java",
+       "services/src/main/java/org/keycloak/authentication/authenticators/browser/CookieAuthenticator.java",
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/broker/saml/SAMLEndpoint.java",
+       "services/src/main/java/org/keycloak/organization/utils/Organizations.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/issuance/OID4VCIssuerEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on AuthenticationManagerConstants.java instead of AuthenticationManager.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [
+       {
+        "after": 93,
+        "before": 92,
+        "field": "fan_out",
+        "key": "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+        "kind": "god_class"
+       }
+      ],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "failed",
+     "summary": "god_class on AuthenticationManager.java gets worse: fan_out 92 -> 93."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 363,
+       "ccn_before": 363,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 363 -> 363 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 5803,
+       "errors_before": 5803,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 3.03,
+        "before": 3.54
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 8.4,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 91
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 91 unit(s) before and after: 0 new errors (5803 before, 5803 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G4"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G4."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "4cf63e7e248b9b5e",
+   "source": "llm",
+   "summary": "Add AuthenticationManagerConstants interface re-exporting NEW_USER_REGISTERED, implement it in AuthenticationManager, and point RegistrationUserCreation's static import at it.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 29766,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 2264,
+    "schema_errors": [],
+    "usd": 0.082172
+   }
+  },
+  {
+   "diff": "diff --git a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n--- a/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n+++ b/services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java\n@@ -16,6 +16,8 @@\n  */\n \n package org.keycloak.authentication.forms;\n+\n+import static org.keycloak.services.managers.AuthenticationManagerConstants.NEW_USER_REGISTERED;\n \n import java.util.List;\n import java.util.function.Consumer;\n@@ -60,8 +62,6 @@\n import org.keycloak.userprofile.UserProfileProvider;\n import org.keycloak.userprofile.ValidationException;\n \n-import static org.keycloak.services.managers.AuthenticationManager.NEW_USER_REGISTERED;\n-\n /**\n  * @author <a href=\"mailto:bill@burkecentral.com\">Bill Burke</a>\n  * @version $Revision: 1 $\ndiff --git a/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java\nnew file mode 100644\n--- /dev/null\n+++ b/services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java\n@@ -0,0 +1,6 @@\n+package org.keycloak.services.managers;\n+\n+public interface AuthenticationManagerConstants {\n+\n+    String NEW_USER_REGISTERED = AuthenticationManager.NEW_USER_REGISTERED;\n+}\n",
+   "edits": [
+    {
+     "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+     "op": "create_file",
+     "source": "package org.keycloak.services.managers;\n\npublic interface AuthenticationManagerConstants {\n\n    String NEW_USER_REGISTERED = AuthenticationManager.NEW_USER_REGISTERED;\n}\n"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+     "imports": [
+      "static org.keycloak.services.managers.AuthenticationManager.NEW_USER_REGISTERED"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+     "imports": [
+      "static org.keycloak.services.managers.AuthenticationManagerConstants.NEW_USER_REGISTERED"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 8,
+      "edits": 3,
+      "files": [
+       {
+        "added": 2,
+        "path": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "removed": 2,
+        "status": "modified"
+       },
+       {
+        "added": 6,
+        "path": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "3 edit(s) applied to 2 file(s) (+8 / -2 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "services/src/main/java/org/keycloak/authentication/AuthenticationProcessor.java",
+       "services/src/main/java/org/keycloak/authentication/authenticators/browser/CookieAuthenticator.java",
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/broker/saml/SAMLEndpoint.java",
+       "services/src/main/java/org/keycloak/organization/utils/Organizations.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/issuance/OID4VCIssuerEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java"
+      ],
+      "allowed_new_dirs": [
+       "services/src/main/java/org/keycloak/services/*",
+       "services/src/main/java/org/keycloak/services/managers",
+       "services/src/main/java/org/keycloak/services/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 10,
+      "files": [
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 10 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "moved": true,
+        "now_depends_on": [
+         "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "services/src/main/java/org/keycloak/authentication/AuthenticationProcessor.java",
+       "services/src/main/java/org/keycloak/authentication/authenticators/browser/CookieAuthenticator.java",
+       "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+       "services/src/main/java/org/keycloak/broker/saml/SAMLEndpoint.java",
+       "services/src/main/java/org/keycloak/organization/utils/Organizations.java",
+       "services/src/main/java/org/keycloak/protocol/oid4vc/issuance/OID4VCIssuerEndpoint.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocol.java",
+       "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on AuthenticationManagerConstants.java instead of AuthenticationManager.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 49,
+       "ccn_before": 49,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 49 -> 49 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 160,
+       "errors_before": 160,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 0.58,
+        "before": 1.18
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 1.9,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 3
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 3 unit(s) before and after: 0 new errors (160 before, 160 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (build environment not prepared for this commit)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 2,
+   "prompt_sha": "cacfd8f541d0c7be",
+   "source": "llm",
+   "summary": "Add a constants interface that reads NEW_USER_REGISTERED from AuthenticationManager, without changing AuthenticationManager, and point RegistrationUserCreation at it.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 30387,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1842,
+    "schema_errors": [],
+    "usd": 0.079194
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 60153,
+  "tokens_out": 4106,
+  "usd": 0.161366
+ },
+ "finding": {
+  "file": "services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java",
+  "id": "file:cd5be292",
+  "kind": "crossing",
+  "position": 1,
+  "title": "AuthenticationManager.java: crossing, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 2,
+    "path": "services/src/main/java/org/keycloak/authentication/forms/RegistrationUserCreation.java",
+    "removed": 2,
+    "status": "modified"
+   },
+   {
+    "added": 6,
+    "path": "services/src/main/java/org/keycloak/services/managers/AuthenticationManagerConstants.java",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "b41985770742087d7e3144bbb9de56dcafe9623db630c0137fbf88846f73abcd"
+ },
+ "predicted": null,
+ "proof_hash": "2b81a675b6cc1168",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.153,
+   "G2": 0.001,
+   "G3": 0.002,
+   "G4": 0.001,
+   "G5": 1.974,
+   "G6": 0.015,
+   "G7": 0.013,
+   "G8": 0.004,
+   "reanalyze": 1.667
+  },
+  "seconds": 45.278
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + source-level compile",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (build environment not prepared for this commit).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

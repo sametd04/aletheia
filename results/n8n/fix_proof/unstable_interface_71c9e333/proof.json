@@ -1,0 +1,1004 @@
+{
+ "accepted_attempt": 3,
+ "attempts": [
+  {
+   "diff": "",
+   "edits": [
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+     "op": "create_file",
+     "source": "export const MCP_APPS_FLAG = '087_mcp_apps';\n\nexport const MCP_APPS_VARIANT_CONTROL = 'control';\nexport const MCP_APPS_VARIANT_ENABLED = 'variant';\n\nexport const MCP_AGENT_SCOPES = ['agent:read', 'agent:write', 'agent:execute'] as const;\n\nexport const MCP_SKILL_SCOPES = ['skill:read', 'skill:write'] as const;\n\nexport const MCP_PREFERENCE_SCOPES = ['aiPreference:read', 'aiPreference:write'] as const;\n\nexport const MCP_INSTANCE_SCOPES = [\n\t'workflow:read',\n\t'workflow:write',\n\t'workflow:execute',\n\t'execution:read',\n\t...MCP_AGENT_SCOPES,\n\t...MCP_SKILL_SCOPES,\n\t'credential:read',\n\t'credential:update',\n\t'dataTable:read',\n\t'dataTable:write',\n\t'project:read',\n\t'project:write',\n\t'tag:read',\n\t'communityPackage:install',\n\t...MCP_PREFERENCE_SCOPES,\n\t'breakingChanges:list',\n\t'breakingChanges:migrate',\n] as const;\n\nexport type McpScope = (typeof MCP_INSTANCE_SCOPES)[number];\n\nexport type McpClientType = 'cli' | 'ide' | 'editor' | 'assistant';\n\nexport type McpClientBrandName = 'claude' | 'cursor' | 'vscode' | 'openai' | 'mistral';\n\nexport const MCP_CLIENT_BRAND_MATCHERS: ReadonlyArray<{\n\tpattern: RegExp;\n\tbrand: McpClientBrandName;\n\ttype: McpClientType;\n}> = [\n\t{ pattern: /claude[ -]?code/i, brand: 'claude', type: 'cli' },\n\t{ pattern: /claude/i, brand: 'claude', type: 'assistant' },\n\t{ pattern: /cursor/i, brand: 'cursor', type: 'ide' },\n\t{ pattern: /(visual studio code|vs ?code)/i, brand: 'vscode', type: 'editor' },\n\t{ pattern: /codex/i, brand: 'openai', type: 'cli' },\n\t{ pattern: /chatgpt|openai/i, brand: 'openai', type: 'assistant' },\n\t{ pattern: /mistral|\\bvibe\\b/i, brand: 'mistral', type: 'assistant' },\n];\n\nexport function getMcpClientType(clientName: string): McpClientType | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.type ?? null;\n}\n\nexport function getMcpClientBrand(clientName: string): McpClientBrandName | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.brand ?? null;\n}\n\nexport const MCP_CLIENT_TYPE_FILTERS = ['ide', 'cli', 'web'] as const;\n\nexport type McpClientTypeFilter = (typeof MCP_CLIENT_TYPE_FILTERS)[number];\n\nexport const MCP_CLIENT_TYPE_FILTER_BUCKETS: Record<McpClientTypeFilter, McpClientType[]> = {\n\tide: ['ide', 'editor'],\n\tcli: ['cli'],\n\tweb: ['assistant'],\n};\n\nexport const MCP_CLIENT_CONNECTED_PERIODS = ['last7', 'last30', 'older'] as const;\n\nexport type McpClientConnectedPeriod = (typeof MCP_CLIENT_CONNECTED_PERIODS)[number];"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_FLAG",
+     "op": "delete_method",
+     "start_line": 5
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_CONTROL",
+     "op": "delete_method",
+     "start_line": 10
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_ENABLED",
+     "op": "delete_method",
+     "start_line": 11
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_AGENT_SCOPES",
+     "op": "delete_method",
+     "start_line": 13
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_SKILL_SCOPES",
+     "op": "delete_method",
+     "start_line": 15
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_PREFERENCE_SCOPES",
+     "op": "delete_method",
+     "start_line": 17
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_INSTANCE_SCOPES",
+     "op": "delete_method",
+     "start_line": 25
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpScope",
+     "op": "delete_method",
+     "start_line": 45
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientType",
+     "op": "delete_method",
+     "start_line": 47
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientBrandName",
+     "op": "delete_method",
+     "start_line": 50
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_BRAND_MATCHERS",
+     "op": "delete_method",
+     "start_line": 59
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientType",
+     "op": "delete_method",
+     "start_line": 73
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientBrand",
+     "op": "delete_method",
+     "start_line": 77
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTERS",
+     "op": "delete_method",
+     "start_line": 85
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientTypeFilter",
+     "op": "delete_method",
+     "start_line": 87
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTER_BUCKETS",
+     "op": "delete_method",
+     "start_line": 89
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_CONNECTED_PERIODS",
+     "op": "delete_method",
+     "start_line": 96
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientConnectedPeriod",
+     "op": "delete_method",
+     "start_line": 98
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export * from './mcp.contract';"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "imports": [
+      {
+       "from": "./schemas/mcp.schema"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export {\n\tMCP_APPS_FLAG,\n\tMCP_APPS_VARIANT_CONTROL,\n\tMCP_APPS_VARIANT_ENABLED,\n\tMCP_AGENT_SCOPES,\n\tMCP_SKILL_SCOPES,\n\tMCP_PREFERENCE_SCOPES,\n\tMCP_INSTANCE_SCOPES,\n\tMCP_CLIENT_BRAND_MATCHERS,\n\tMCP_CLIENT_TYPE_FILTERS,\n\tMCP_CLIENT_TYPE_FILTER_BUCKETS,\n\tMCP_CLIENT_CONNECTED_PERIODS,\n\tgetMcpClientType,\n\tgetMcpClientBrand,\n\ttype McpScope,\n\ttype McpClientType,\n\ttype McpClientBrandName,\n\ttype McpClientTypeFilter,\n\ttype McpClientConnectedPeriod,\n} from './schemas/mcp.contract';"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G1",
+   "gates": [
+    {
+     "evidence": {
+      "edit_index": 2,
+      "edits": 22,
+      "error": "edit 3 overlaps edit 2 in mcp.schema.ts: delete_method MCP_APPS_VARIANT_CONTROL (lines 6-10) vs delete_method MCP_APPS_FLAG (lines 1-6); merge them into one edit"
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "failed",
+     "summary": "Edit 3 of 22 could not be applied: edit 3 overlaps edit 2 in mcp.schema.ts: delete_method MCP_APPS_VARIANT_CONTROL (lines 6-10) vs delete_method MCP_APPS_FLAG (lines 1-6); merge them into one edit"
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "6b9949ff141a192d",
+   "source": "llm",
+   "summary": "Move the MCP contract (constants, types, helpers) into a new mcp.contract.ts that index.ts re-exports directly. mcp.schema.ts becomes a thin re-export of it.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 13487,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 4492,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.071894
+   }
+  },
+  {
+   "diff": "",
+   "edits": [
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+     "op": "create_file",
+     "source": "export const MCP_APPS_FLAG = '087_mcp_apps';\n\nexport const MCP_APPS_VARIANT_CONTROL = 'control';\nexport const MCP_APPS_VARIANT_ENABLED = 'variant';\n\nexport const MCP_AGENT_SCOPES = ['agent:read', 'agent:write', 'agent:execute'] as const;\n\nexport const MCP_SKILL_SCOPES = ['skill:read', 'skill:write'] as const;\n\nexport const MCP_PREFERENCE_SCOPES = ['aiPreference:read', 'aiPreference:write'] as const;\n\nexport const MCP_INSTANCE_SCOPES = [\n\t'workflow:read',\n\t'workflow:write',\n\t'workflow:execute',\n\t'execution:read',\n\t...MCP_AGENT_SCOPES,\n\t...MCP_SKILL_SCOPES,\n\t'credential:read',\n\t'credential:update',\n\t'dataTable:read',\n\t'dataTable:write',\n\t'project:read',\n\t'project:write',\n\t'tag:read',\n\t'communityPackage:install',\n\t...MCP_PREFERENCE_SCOPES,\n\t'breakingChanges:list',\n\t'breakingChanges:migrate',\n] as const;\n\nexport type McpScope = (typeof MCP_INSTANCE_SCOPES)[number];\n\nexport type McpClientType = 'cli' | 'ide' | 'editor' | 'assistant';\n\nexport type McpClientBrandName = 'claude' | 'cursor' | 'vscode' | 'openai' | 'mistral';\n\nexport const MCP_CLIENT_BRAND_MATCHERS: ReadonlyArray<{\n\tpattern: RegExp;\n\tbrand: McpClientBrandName;\n\ttype: McpClientType;\n}> = [\n\t{ pattern: /claude[ -]?code/i, brand: 'claude', type: 'cli' },\n\t{ pattern: /claude/i, brand: 'claude', type: 'assistant' },\n\t{ pattern: /cursor/i, brand: 'cursor', type: 'ide' },\n\t{ pattern: /(visual studio code|vs ?code)/i, brand: 'vscode', type: 'editor' },\n\t{ pattern: /codex/i, brand: 'openai', type: 'cli' },\n\t{ pattern: /chatgpt|openai/i, brand: 'openai', type: 'assistant' },\n\t{ pattern: /mistral|\\bvibe\\b/i, brand: 'mistral', type: 'assistant' },\n];\n\nexport function getMcpClientType(clientName: string): McpClientType | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.type ?? null;\n}\n\nexport function getMcpClientBrand(clientName: string): McpClientBrandName | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.brand ?? null;\n}\n\nexport const MCP_CLIENT_TYPE_FILTERS = ['ide', 'cli', 'web'] as const;\n\nexport type McpClientTypeFilter = (typeof MCP_CLIENT_TYPE_FILTERS)[number];\n\nexport const MCP_CLIENT_TYPE_FILTER_BUCKETS: Record<McpClientTypeFilter, McpClientType[]> = {\n\tide: ['ide', 'editor'],\n\tcli: ['cli'],\n\tweb: ['assistant'],\n};\n\nexport const MCP_CLIENT_CONNECTED_PERIODS = ['last7', 'last30', 'older'] as const;\n\nexport type McpClientConnectedPeriod = (typeof MCP_CLIENT_CONNECTED_PERIODS)[number];"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_FLAG",
+     "new_source": "export * from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 5
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_CONTROL",
+     "op": "delete_method",
+     "start_line": 10
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_ENABLED",
+     "op": "delete_method",
+     "start_line": 11
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_AGENT_SCOPES",
+     "op": "delete_method",
+     "start_line": 13
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_SKILL_SCOPES",
+     "op": "delete_method",
+     "start_line": 15
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_PREFERENCE_SCOPES",
+     "op": "delete_method",
+     "start_line": 17
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_INSTANCE_SCOPES",
+     "op": "delete_method",
+     "start_line": 25
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpScope",
+     "op": "delete_method",
+     "start_line": 45
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientType",
+     "op": "delete_method",
+     "start_line": 47
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientBrandName",
+     "op": "delete_method",
+     "start_line": 50
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_BRAND_MATCHERS",
+     "op": "delete_method",
+     "start_line": 59
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientType",
+     "op": "delete_method",
+     "start_line": 73
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientBrand",
+     "op": "delete_method",
+     "start_line": 77
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTERS",
+     "op": "delete_method",
+     "start_line": 85
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientTypeFilter",
+     "op": "delete_method",
+     "start_line": 87
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTER_BUCKETS",
+     "op": "delete_method",
+     "start_line": 89
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_CONNECTED_PERIODS",
+     "op": "delete_method",
+     "start_line": 96
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientConnectedPeriod",
+     "op": "delete_method",
+     "start_line": 98
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "imports": [
+      {
+       "from": "./schemas/mcp.schema"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export {\n\tMCP_APPS_FLAG,\n\tMCP_APPS_VARIANT_CONTROL,\n\tMCP_APPS_VARIANT_ENABLED,\n\tMCP_AGENT_SCOPES,\n\tMCP_SKILL_SCOPES,\n\tMCP_PREFERENCE_SCOPES,\n\tMCP_INSTANCE_SCOPES,\n\tMCP_CLIENT_BRAND_MATCHERS,\n\tMCP_CLIENT_TYPE_FILTERS,\n\tMCP_CLIENT_TYPE_FILTER_BUCKETS,\n\tMCP_CLIENT_CONNECTED_PERIODS,\n\tgetMcpClientType,\n\tgetMcpClientBrand,\n\ttype McpScope,\n\ttype McpClientType,\n\ttype McpClientBrandName,\n\ttype McpClientTypeFilter,\n\ttype McpClientConnectedPeriod,\n} from './schemas/mcp.contract';"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G1",
+   "gates": [
+    {
+     "evidence": {
+      "edit_index": 4,
+      "edits": 21,
+      "error": "edit 5 overlaps edit 4 in mcp.schema.ts: delete_method MCP_AGENT_SCOPES (lines 12-13) vs delete_method MCP_APPS_VARIANT_ENABLED (lines 11-12); merge them into one edit"
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "failed",
+     "summary": "Edit 5 of 21 could not be applied: edit 5 overlaps edit 4 in mcp.schema.ts: delete_method MCP_AGENT_SCOPES (lines 12-13) vs delete_method MCP_APPS_VARIANT_ENABLED (lines 11-12); merge them into one edit"
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G1"
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Not run: blocked by G1."
+    }
+   ],
+   "moved": [],
+   "n": 2,
+   "prompt_sha": "1e91854ed33b3b0e",
+   "source": "llm",
+   "summary": "Move the MCP constants and types into a new mcp.contract.ts and re-export them from mcp.schema.ts. The overlap on MCP_APPS_FLAG is avoided by replacing that one declaration with the re-export instead of deleting it. index.ts now exports from the contract.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 16936,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5827,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.092142
+   }
+  },
+  {
+   "diff": "diff --git a/packages/@n8n/api-types/src/index.ts b/packages/@n8n/api-types/src/index.ts\n--- a/packages/@n8n/api-types/src/index.ts\n+++ b/packages/@n8n/api-types/src/index.ts\n@@ -909,27 +909,6 @@\n } from './schemas/evaluations.schema';\n \n export {\n-\tMCP_APPS_FLAG,\n-\tMCP_APPS_VARIANT_CONTROL,\n-\tMCP_APPS_VARIANT_ENABLED,\n-\tMCP_AGENT_SCOPES,\n-\tMCP_SKILL_SCOPES,\n-\tMCP_PREFERENCE_SCOPES,\n-\tMCP_INSTANCE_SCOPES,\n-\tMCP_CLIENT_BRAND_MATCHERS,\n-\tMCP_CLIENT_TYPE_FILTERS,\n-\tMCP_CLIENT_TYPE_FILTER_BUCKETS,\n-\tMCP_CLIENT_CONNECTED_PERIODS,\n-\tgetMcpClientType,\n-\tgetMcpClientBrand,\n-\ttype McpScope,\n-\ttype McpClientType,\n-\ttype McpClientBrandName,\n-\ttype McpClientTypeFilter,\n-\ttype McpClientConnectedPeriod,\n-} from './schemas/mcp.schema';\n-\n-export {\n \tEVAL_COLLECTIONS_FLAG,\n \tRESERVED_METRIC_KEYS,\n \tONE_TO_FIVE_METRIC_KEYS,\n@@ -1180,3 +1159,24 @@\n \tToolTestCapability,\n \tAgentTestRunToolsResponse,\n } from './schemas/agent-safe-testing.schema';\n+\n+export {\n+\tMCP_APPS_FLAG,\n+\tMCP_APPS_VARIANT_CONTROL,\n+\tMCP_APPS_VARIANT_ENABLED,\n+\tMCP_AGENT_SCOPES,\n+\tMCP_SKILL_SCOPES,\n+\tMCP_PREFERENCE_SCOPES,\n+\tMCP_INSTANCE_SCOPES,\n+\tMCP_CLIENT_BRAND_MATCHERS,\n+\tMCP_CLIENT_TYPE_FILTERS,\n+\tMCP_CLIENT_TYPE_FILTER_BUCKETS,\n+\tMCP_CLIENT_CONNECTED_PERIODS,\n+\tgetMcpClientType,\n+\tgetMcpClientBrand,\n+\ttype McpScope,\n+\ttype McpClientType,\n+\ttype McpClientBrandName,\n+\ttype McpClientTypeFilter,\n+\ttype McpClientConnectedPeriod,\n+} from './schemas/mcp.contract';\ndiff --git a/packages/@n8n/api-types/src/schemas/mcp.contract.ts b/packages/@n8n/api-types/src/schemas/mcp.contract.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/@n8n/api-types/src/schemas/mcp.contract.ts\n@@ -0,0 +1,72 @@\n+export const MCP_APPS_FLAG = '087_mcp_apps';\n+\n+export const MCP_APPS_VARIANT_CONTROL = 'control';\n+export const MCP_APPS_VARIANT_ENABLED = 'variant';\n+\n+export const MCP_AGENT_SCOPES = ['agent:read', 'agent:write', 'agent:execute'] as const;\n+\n+export const MCP_SKILL_SCOPES = ['skill:read', 'skill:write'] as const;\n+\n+export const MCP_PREFERENCE_SCOPES = ['aiPreference:read', 'aiPreference:write'] as const;\n+\n+export const MCP_INSTANCE_SCOPES = [\n+\t'workflow:read',\n+\t'workflow:write',\n+\t'workflow:execute',\n+\t'execution:read',\n+\t...MCP_AGENT_SCOPES,\n+\t...MCP_SKILL_SCOPES,\n+\t'credential:read',\n+\t'credential:update',\n+\t'dataTable:read',\n+\t'dataTable:write',\n+\t'project:read',\n+\t'project:write',\n+\t'tag:read',\n+\t'communityPackage:install',\n+\t...MCP_PREFERENCE_SCOPES,\n+\t'breakingChanges:list',\n+\t'breakingChanges:migrate',\n+] as const;\n+\n+export type McpScope = (typeof MCP_INSTANCE_SCOPES)[number];\n+\n+export type McpClientType = 'cli' | 'ide' | 'editor' | 'assistant';\n+\n+export type McpClientBrandName = 'claude' | 'cursor' | 'vscode' | 'openai' | 'mistral';\n+\n+export const MCP_CLIENT_BRAND_MATCHERS: ReadonlyArray<{\n+\tpattern: RegExp;\n+\tbrand: McpClientBrandName;\n+\ttype: McpClientType;\n+}> = [\n+\t{ pattern: /claude[ -]?code/i, brand: 'claude', type: 'cli' },\n+\t{ pattern: /claude/i, brand: 'claude', type: 'assistant' },\n+\t{ pattern: /cursor/i, brand: 'cursor', type: 'ide' },\n+\t{ pattern: /(visual studio code|vs ?code)/i, brand: 'vscode', type: 'editor' },\n+\t{ pattern: /codex/i, brand: 'openai', type: 'cli' },\n+\t{ pattern: /chatgpt|openai/i, brand: 'openai', type: 'assistant' },\n+\t{ pattern: /mistral|\\bvibe\\b/i, brand: 'mistral', type: 'assistant' },\n+];\n+\n+export function getMcpClientType(clientName: string): McpClientType | null {\n+\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.type ?? null;\n+}\n+\n+export function getMcpClientBrand(clientName: string): McpClientBrandName | null {\n+\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.brand ?? null;\n+}\n+\n+export const MCP_CLIENT_TYPE_FILTERS = ['ide', 'cli', 'web'] as const;\n+\n+export type McpClientTypeFilter = (typeof MCP_CLIENT_TYPE_FILTERS)[number];\n+\n+export const MCP_CLIENT_TYPE_FILTER_BUCKETS: Record<McpClientTypeFilter, McpClientType[]> = {\n+\tide: ['ide', 'editor'],\n+\tcli: ['cli'],\n+\tweb: ['assistant'],\n+};\n+\n+export const MCP_CLIENT_CONNECTED_PERIODS = ['last7', 'last30', 'older'] as const;\n+\n+export type McpClientConnectedPeriod = (typeof MCP_CLIENT_CONNECTED_PERIODS)[number];\ndiff --git a/packages/@n8n/api-types/src/schemas/mcp.schema.ts b/packages/@n8n/api-types/src/schemas/mcp.schema.ts\n--- a/packages/@n8n/api-types/src/schemas/mcp.schema.ts\n+++ b/packages/@n8n/api-types/src/schemas/mcp.schema.ts\n@@ -2,19 +2,19 @@\n // the create-workflow-from-code MCP tool). Single source of truth shared\n // between FE and BE so the two cannot drift. Follows the `NNN_<feature>`\n // numeric-prefix convention used by every other n8n PostHog flag.\n-export const MCP_APPS_FLAG = '087_mcp_apps';\n+export { MCP_APPS_FLAG } from './mcp.contract';\n \n // Variant strings used by the `087_mcp_apps` experiment.\n // - 'control': MCP Apps disabled (legacy behaviour)\n // - 'variant': MCP Apps enabled\n-export const MCP_APPS_VARIANT_CONTROL = 'control';\n-export const MCP_APPS_VARIANT_ENABLED = 'variant';\n+export { MCP_APPS_VARIANT_CONTROL } from './mcp.contract';\n+export { MCP_APPS_VARIANT_ENABLED } from './mcp.contract';\n \n-export const MCP_AGENT_SCOPES = ['agent:read', 'agent:write', 'agent:execute'] as const;\n+export { MCP_AGENT_SCOPES } from './mcp.contract';\n \n-export const MCP_SKILL_SCOPES = ['skill:read', 'skill:write'] as const;\n+export { MCP_SKILL_SCOPES } from './mcp.contract';\n \n-export const MCP_PREFERENCE_SCOPES = ['aiPreference:read', 'aiPreference:write'] as const;\n+export { MCP_PREFERENCE_SCOPES } from './mcp.contract';\n \n /**\n  * OAuth scopes a user can grant to an MCP client on the consent screen for\n@@ -22,32 +22,14 @@\n  * mapping lives in the MCP module (`mcp-scopes.ts` in the cli package).\n  * Shared FE/BE so the consent picker and enforcement cannot drift.\n  */\n-export const MCP_INSTANCE_SCOPES = [\n-\t'workflow:read',\n-\t'workflow:write',\n-\t'workflow:execute',\n-\t'execution:read',\n-\t...MCP_AGENT_SCOPES,\n-\t...MCP_SKILL_SCOPES,\n-\t'credential:read',\n-\t'credential:update',\n-\t'dataTable:read',\n-\t'dataTable:write',\n-\t'project:read',\n-\t'project:write',\n-\t'tag:read',\n-\t'communityPackage:install',\n-\t...MCP_PREFERENCE_SCOPES,\n-\t'breakingChanges:list',\n-\t'breakingChanges:migrate',\n-] as const;\n+export { MCP_INSTANCE_SCOPES } from './mcp.contract';\n \n-export type McpScope = (typeof MCP_INSTANCE_SCOPES)[number];\n+export type { McpScope } from './mcp.contract';\n \n-export type McpClientType = 'cli' | 'ide' | 'editor' | 'assistant';\n+export type { McpClientType } from './mcp.contract';\n \n /** Known client brands, used by the FE to pick the logo shown next to a client. */\n-export type McpClientBrandName = 'claude' | 'cursor' | 'vscode' | 'openai' | 'mistral';\n+export type { McpClientBrandName } from './mcp.contract';\n \n /**\n  * Client names are free-form (self-reported at OAuth registration), so known\n@@ -56,43 +38,23 @@\n  * Shared FE/BE so the type shown in the clients table and the server-side\n  * type filter cannot drift.\n  */\n-export const MCP_CLIENT_BRAND_MATCHERS: ReadonlyArray<{\n-\tpattern: RegExp;\n-\tbrand: McpClientBrandName;\n-\ttype: McpClientType;\n-}> = [\n-\t{ pattern: /claude[ -]?code/i, brand: 'claude', type: 'cli' },\n-\t{ pattern: /claude/i, brand: 'claude', type: 'assistant' },\n-\t{ pattern: /cursor/i, brand: 'cursor', type: 'ide' },\n-\t{ pattern: /(visual studio code|vs ?code)/i, brand: 'vscode', type: 'editor' },\n-\t{ pattern: /codex/i, brand: 'openai', type: 'cli' },\n-\t{ pattern: /chatgpt|openai/i, brand: 'openai', type: 'assistant' },\n-\t{ pattern: /mistral|\\bvibe\\b/i, brand: 'mistral', type: 'assistant' },\n-];\n+export { MCP_CLIENT_BRAND_MATCHERS } from './mcp.contract';\n \n-export function getMcpClientType(clientName: string): McpClientType | null {\n-\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.type ?? null;\n-}\n+export { getMcpClientType } from './mcp.contract';\n \n-export function getMcpClientBrand(clientName: string): McpClientBrandName | null {\n-\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.brand ?? null;\n-}\n+export { getMcpClientBrand } from './mcp.contract';\n \n /**\n  * Client-type buckets offered by the connected-clients filter (per design),\n  * coarser than the derived brand types shown in the table rows.\n  */\n-export const MCP_CLIENT_TYPE_FILTERS = ['ide', 'cli', 'web'] as const;\n+export { MCP_CLIENT_TYPE_FILTERS } from './mcp.contract';\n \n-export type McpClientTypeFilter = (typeof MCP_CLIENT_TYPE_FILTERS)[number];\n+export type { McpClientTypeFilter } from './mcp.contract';\n \n-export const MCP_CLIENT_TYPE_FILTER_BUCKETS: Record<McpClientTypeFilter, McpClientType[]> = {\n-\tide: ['ide', 'editor'],\n-\tcli: ['cli'],\n-\tweb: ['assistant'],\n-};\n+export { MCP_CLIENT_TYPE_FILTER_BUCKETS } from './mcp.contract';\n \n /** Date buckets for the \"Connected\" filter, applied to the consent's grantedAt. */\n-export const MCP_CLIENT_CONNECTED_PERIODS = ['last7', 'last30', 'older'] as const;\n+export { MCP_CLIENT_CONNECTED_PERIODS } from './mcp.contract';\n \n-export type McpClientConnectedPeriod = (typeof MCP_CLIENT_CONNECTED_PERIODS)[number];\n+export type { McpClientConnectedPeriod } from './mcp.contract';\n",
+   "edits": [
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+     "op": "create_file",
+     "source": "export const MCP_APPS_FLAG = '087_mcp_apps';\n\nexport const MCP_APPS_VARIANT_CONTROL = 'control';\nexport const MCP_APPS_VARIANT_ENABLED = 'variant';\n\nexport const MCP_AGENT_SCOPES = ['agent:read', 'agent:write', 'agent:execute'] as const;\n\nexport const MCP_SKILL_SCOPES = ['skill:read', 'skill:write'] as const;\n\nexport const MCP_PREFERENCE_SCOPES = ['aiPreference:read', 'aiPreference:write'] as const;\n\nexport const MCP_INSTANCE_SCOPES = [\n\t'workflow:read',\n\t'workflow:write',\n\t'workflow:execute',\n\t'execution:read',\n\t...MCP_AGENT_SCOPES,\n\t...MCP_SKILL_SCOPES,\n\t'credential:read',\n\t'credential:update',\n\t'dataTable:read',\n\t'dataTable:write',\n\t'project:read',\n\t'project:write',\n\t'tag:read',\n\t'communityPackage:install',\n\t...MCP_PREFERENCE_SCOPES,\n\t'breakingChanges:list',\n\t'breakingChanges:migrate',\n] as const;\n\nexport type McpScope = (typeof MCP_INSTANCE_SCOPES)[number];\n\nexport type McpClientType = 'cli' | 'ide' | 'editor' | 'assistant';\n\nexport type McpClientBrandName = 'claude' | 'cursor' | 'vscode' | 'openai' | 'mistral';\n\nexport const MCP_CLIENT_BRAND_MATCHERS: ReadonlyArray<{\n\tpattern: RegExp;\n\tbrand: McpClientBrandName;\n\ttype: McpClientType;\n}> = [\n\t{ pattern: /claude[ -]?code/i, brand: 'claude', type: 'cli' },\n\t{ pattern: /claude/i, brand: 'claude', type: 'assistant' },\n\t{ pattern: /cursor/i, brand: 'cursor', type: 'ide' },\n\t{ pattern: /(visual studio code|vs ?code)/i, brand: 'vscode', type: 'editor' },\n\t{ pattern: /codex/i, brand: 'openai', type: 'cli' },\n\t{ pattern: /chatgpt|openai/i, brand: 'openai', type: 'assistant' },\n\t{ pattern: /mistral|\\bvibe\\b/i, brand: 'mistral', type: 'assistant' },\n];\n\nexport function getMcpClientType(clientName: string): McpClientType | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.type ?? null;\n}\n\nexport function getMcpClientBrand(clientName: string): McpClientBrandName | null {\n\treturn MCP_CLIENT_BRAND_MATCHERS.find(({ pattern }) => pattern.test(clientName))?.brand ?? null;\n}\n\nexport const MCP_CLIENT_TYPE_FILTERS = ['ide', 'cli', 'web'] as const;\n\nexport type McpClientTypeFilter = (typeof MCP_CLIENT_TYPE_FILTERS)[number];\n\nexport const MCP_CLIENT_TYPE_FILTER_BUCKETS: Record<McpClientTypeFilter, McpClientType[]> = {\n\tide: ['ide', 'editor'],\n\tcli: ['cli'],\n\tweb: ['assistant'],\n};\n\nexport const MCP_CLIENT_CONNECTED_PERIODS = ['last7', 'last30', 'older'] as const;\n\nexport type McpClientConnectedPeriod = (typeof MCP_CLIENT_CONNECTED_PERIODS)[number];"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_FLAG",
+     "new_source": "export { MCP_APPS_FLAG } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 5
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_CONTROL",
+     "new_source": "export { MCP_APPS_VARIANT_CONTROL } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 10
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_APPS_VARIANT_ENABLED",
+     "new_source": "export { MCP_APPS_VARIANT_ENABLED } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 11
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_AGENT_SCOPES",
+     "new_source": "export { MCP_AGENT_SCOPES } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 13
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_SKILL_SCOPES",
+     "new_source": "export { MCP_SKILL_SCOPES } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 15
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_PREFERENCE_SCOPES",
+     "new_source": "export { MCP_PREFERENCE_SCOPES } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 17
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_INSTANCE_SCOPES",
+     "new_source": "export { MCP_INSTANCE_SCOPES } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 25
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpScope",
+     "new_source": "export type { McpScope } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 45
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientType",
+     "new_source": "export type { McpClientType } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 47
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientBrandName",
+     "new_source": "export type { McpClientBrandName } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 50
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_BRAND_MATCHERS",
+     "new_source": "export { MCP_CLIENT_BRAND_MATCHERS } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 59
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientType",
+     "new_source": "export { getMcpClientType } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 73
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "getMcpClientBrand",
+     "new_source": "export { getMcpClientBrand } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 77
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTERS",
+     "new_source": "export { MCP_CLIENT_TYPE_FILTERS } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 85
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientTypeFilter",
+     "new_source": "export type { McpClientTypeFilter } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 87
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_TYPE_FILTER_BUCKETS",
+     "new_source": "export { MCP_CLIENT_TYPE_FILTER_BUCKETS } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 89
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "MCP_CLIENT_CONNECTED_PERIODS",
+     "new_source": "export { MCP_CLIENT_CONNECTED_PERIODS } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 96
+    },
+    {
+     "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+     "method": "McpClientConnectedPeriod",
+     "new_source": "export type { McpClientConnectedPeriod } from './mcp.contract';",
+     "op": "replace_method",
+     "start_line": 98
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "imports": [
+      {
+       "from": "./schemas/mcp.schema"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export {\n\tMCP_APPS_FLAG,\n\tMCP_APPS_VARIANT_CONTROL,\n\tMCP_APPS_VARIANT_ENABLED,\n\tMCP_AGENT_SCOPES,\n\tMCP_SKILL_SCOPES,\n\tMCP_PREFERENCE_SCOPES,\n\tMCP_INSTANCE_SCOPES,\n\tMCP_CLIENT_BRAND_MATCHERS,\n\tMCP_CLIENT_TYPE_FILTERS,\n\tMCP_CLIENT_TYPE_FILTER_BUCKETS,\n\tMCP_CLIENT_CONNECTED_PERIODS,\n\tgetMcpClientType,\n\tgetMcpClientBrand,\n\ttype McpScope,\n\ttype McpClientType,\n\ttype McpClientBrandName,\n\ttype McpClientTypeFilter,\n\ttype McpClientConnectedPeriod,\n} from './schemas/mcp.contract';"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 111,
+      "edits": 21,
+      "files": [
+       {
+        "added": 21,
+        "path": "packages/@n8n/api-types/src/index.ts",
+        "removed": 21,
+        "status": "modified"
+       },
+       {
+        "added": 72,
+        "path": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 18,
+        "path": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+        "removed": 56,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 77
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "21 edit(s) applied to 3 file(s) (+111 / -77 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+       "packages/cli/src/modules/mcp/mcp-protected-resource.ts",
+       "packages/cli/src/modules/mcp/mcp-scopes.ts",
+       "packages/cli/src/modules/mcp/mcp.service.ts",
+       "packages/cli/src/modules/oauth-server/oauth-server.service.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/@n8n/api-types/src/*",
+       "packages/@n8n/api-types/src/schemas",
+       "packages/@n8n/api-types/src/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 188,
+      "files": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+       "packages/@n8n/api-types/src/schemas/mcp.schema.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 188 changed lines, all inside the finding's allowed files (6 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/@n8n/api-types/src/schemas/mcp.contract.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/cli/src/modules/mcp/mcp-protected-resource.ts",
+       "packages/cli/src/modules/mcp/mcp-scopes.ts",
+       "packages/cli/src/modules/mcp/mcp.service.ts",
+       "packages/cli/src/modules/oauth-server/oauth-server.service.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 5,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/@n8n/api-types/src/schemas/mcp.contract.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 5 listed dependents now depend on mcp.contract.ts instead of mcp.schema.ts (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 4,
+       "calls_removed": 4,
+       "ccn_after": 6,
+       "ccn_before": 6,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 37,
+       "literals_removed": 37,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 37/37 removed string literals and 4/4 removed call names reappear; complexity 6 -> 6 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 13797,
+       "errors_before": 13797,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 8.8,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 21
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 21 unit(s) before and after: 0 new errors (13797 before, 13797 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 3,
+   "prompt_sha": "498a28ee236b21a7",
+   "source": "llm",
+   "summary": "Move the MCP constants and types into a new mcp.contract.ts, re-export each from mcp.schema.ts with one replacement per declaration, and point index.ts at the new file.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 16896,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5963,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.093422
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 3,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 47319,
+  "tokens_out": 16282,
+  "usd": 0.257458
+ },
+ "finding": {
+  "file": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+  "id": "unstable_interface:71c9e333",
+  "kind": "unstable_interface",
+  "position": 4,
+  "title": "Unstable interface: mcp.schema.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 5,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 21,
+    "path": "packages/@n8n/api-types/src/index.ts",
+    "removed": 21,
+    "status": "modified"
+   },
+   {
+    "added": 72,
+    "path": "packages/@n8n/api-types/src/schemas/mcp.contract.ts",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 18,
+    "path": "packages/@n8n/api-types/src/schemas/mcp.schema.ts",
+    "removed": 56,
+    "status": "modified"
+   }
+  ],
+  "sha256": "9eaf5af6b27619e5b866f4b5a800c96f343afbfb3b9ea922069e71a4b9acf5aa"
+ },
+ "predicted": null,
+ "proof_hash": "b9411c7881425ef3",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.207,
+   "G2": 0.001,
+   "G3": 0.004,
+   "G4": 0.002,
+   "G5": 8.841,
+   "G6": 0.028,
+   "G7": 0.02,
+   "G8": 0.0,
+   "reanalyze": 1.876
+  },
+  "seconds": 104.692
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

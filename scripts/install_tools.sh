@@ -6,6 +6,8 @@
 #   REPOJUDGE_TOOLS_DIR   install root (default ~/hackatum-tools); the adapters read the same variable.
 # Needs: curl, unzip, shasum, git, java >= 17 (21 tested), mvn (only to build DesigniteJava).
 #   scripts/install_tools.sh callgraph   only (re)compile our call-graph extractor (needs DesigniteJava.jar: JDT inside).
+#   scripts/install_tools.sh jdtcheck    only (re)compile the Fix Proof source-level compiler (scripts/jdt-check, same JDT).
+#   scripts/install_tools.sh tsc         only install the official TypeScript compiler (npm `typescript`, Fix Proof G5 for TS).
 set -euo pipefail
 
 TOOLS="${REPOJUDGE_TOOLS_DIR:-$HOME/hackatum-tools}"
@@ -23,6 +25,8 @@ ARCHLINT_VERSION=v0.17.1
 DESIGNITE_REPO=https://github.com/tushartushar/DesigniteJava.git
 DESIGNITE_COMMIT=3321c56970d509323f72fbb8c50ca7683cda8fa1                          # master on 2025-03-21 (pom 1.1.2)
 DESIGNITE_PATCH="$HERE/patches/designitejava.patch"
+
+TSC_VERSION=7.0.2                                                                   # the version n8n pins (catalog)
 
 say() { printf '%s\n' "$*"; }
 sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -135,11 +139,45 @@ install_callgraph() {
   printf '%s\n%s\n' "$stamp" "$(javac -version 2>&1)" > "$d/VERSION"
 }
 
+install_jdtcheck() {
+  say "jdt-check (scripts/jdt-check/DiffCompile.java on the JDT inside DesigniteJava.jar; Fix Proof gate G5)"
+  local d="$TOOLS/jdt-check" jar="$TOOLS/designite/DesigniteJava.jar" src="$HERE/jdt-check/DiffCompile.java" stamp
+  if [[ ! -f "$jar" ]]; then
+    say "  DesigniteJava.jar missing: install designite first; skipped"
+    return
+  fi
+  stamp="jdt-check 1 src_sha256=$(sha256_of "$src") jdt_jar_sha256=$(sha256_of "$jar")"   # line 1 = cache key
+  if [[ -f "$d/classes/DiffCompile.class" && -f "$d/VERSION" && "$(head -1 "$d/VERSION")" == "$stamp" ]]; then
+    say "  already compiled from this source and jar"
+    return
+  fi
+  rm -rf "$d/classes"
+  mkdir -p "$d/classes"
+  javac -nowarn --release 21 -d "$d/classes" -cp "$jar" "$src"
+  printf '%s\n%s\n' "$stamp" "$(javac -version 2>&1)" > "$d/VERSION"
+}
+
+install_tsc() {
+  say "tsc (npm package typescript $TSC_VERSION, official; Fix Proof gate G5 for TypeScript)"
+  local d="$TOOLS/tsc"
+  if ! command -v npm >/dev/null 2>&1; then
+    say "  npm missing: install Node.js first; skipped"
+    return
+  fi
+  if [[ -x "$d/node_modules/.bin/tsc" && -f "$d/VERSION" && "$(head -1 "$d/VERSION")" == "typescript $TSC_VERSION" ]]; then
+    say "  already installed"
+    return
+  fi
+  mkdir -p "$d"
+  npm install --prefix "$d" --no-audit --no-fund --ignore-scripts --save-exact "typescript@$TSC_VERSION" >/dev/null
+  printf 'typescript %s\n%s\n' "$TSC_VERSION" "$("$d/node_modules/.bin/tsc" --version)" > "$d/VERSION"
+}
+
 print_versions() {
   say ""
   say "Installed in $TOOLS:"
   java -version 2>&1 | head -1 | sed 's/^/  java: /'
-  for t in refactoringminer arcade archlint designite callgraph; do
+  for t in refactoringminer arcade archlint designite callgraph jdt-check tsc; do
     if [[ -f "$TOOLS/$t/VERSION" ]]; then sed 's/^/  /' "$TOOLS/$t/VERSION"; else say "  $t: not installed"; fi
   done
   [[ -x "$TOOLS/archlint/archlint" ]] && "$TOOLS/archlint/archlint" --version 2>/dev/null | head -1 | sed 's/^/  archlint --version: /' || true
@@ -151,9 +189,21 @@ if [[ "${1:-}" == "callgraph" ]]; then
   sed 's/^/  /' "$TOOLS/callgraph/VERSION" 2>/dev/null || true
   exit 0
 fi
+if [[ "${1:-}" == "jdtcheck" ]]; then
+  install_jdtcheck
+  sed 's/^/  /' "$TOOLS/jdt-check/VERSION" 2>/dev/null || true
+  exit 0
+fi
+if [[ "${1:-}" == "tsc" ]]; then
+  install_tsc
+  sed 's/^/  /' "$TOOLS/tsc/VERSION" 2>/dev/null || true
+  exit 0
+fi
 install_refactoringminer
 install_arcade
 install_archlint
 install_designite
 install_callgraph
+install_jdtcheck
+install_tsc
 print_versions

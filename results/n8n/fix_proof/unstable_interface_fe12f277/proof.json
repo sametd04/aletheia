@@ -1,0 +1,396 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts b/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts\n--- a/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts\n+++ b/packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts\n@@ -40,7 +40,6 @@\n \tIAgentConfigurationTelemetryProperties,\n } from './agent-telemetry.types';\n import { AgentUsageTelemetryService } from './agent-usage-telemetry.service';\n-import type { AgentThreadAccess } from './entities/agent-execution-thread.entity';\n import type { AgentChatSurface, AgentSessionMode } from './utils/agent-thread-access';\n import {\n \tisTaskRunMemoryResourceId,\n@@ -107,6 +106,7 @@\n import { executionsToMessagesDto } from './utils/execution-to-message-mapper';\n import type { AgentExecution } from './entities/agent-execution.entity';\n import { encodeChatHistoryCursor, type ChatHistoryPageRequest } from './utils/chat-history-page';\n+import type { AgentThreadAccessShape as AgentThreadAccess } from './entities/agent-thread-access';\n \n /** Written on a manual task run so a later approval can rebuild that starter's runtime. */\n const TASK_RUN_STARTER_USER_KEY = 'n8nTaskRunStarterUserId';\ndiff --git a/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts b/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts\n--- a/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts\n+++ b/packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts\n@@ -5,6 +5,7 @@\n import { AgentHistory } from './agent-history.entity';\n import { Agent } from './agent.entity';\n import type { StoredAgentTaskStop } from '../types/agent-task-stop';\n+import type { AgentThreadAccessShape } from './agent-thread-access';\n \n /**\n  * One conversation between a user and an agent. Aggregates per-session\n@@ -20,7 +21,7 @@\n  * Both use the same `threadId` value but serve different layers.\n  */\n @Entity({ name: 'agent_execution_threads' })\n-export class AgentExecutionThread extends WithTimestampsAndStringId {\n+export class AgentExecutionThread extends WithTimestampsAndStringId implements AgentThreadAccessShape {\n \t@JsonColumn({ nullable: true, comment: 'Latest task stop boundary' })\n \ttaskStop: StoredAgentTaskStop | null;\n \ndiff --git a/packages/cli/src/modules/agents/entities/agent-thread-access.ts b/packages/cli/src/modules/agents/entities/agent-thread-access.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/cli/src/modules/agents/entities/agent-thread-access.ts\n@@ -0,0 +1,4 @@\n+export interface AgentThreadAccessShape {\n+\townerId: string | null;\n+\taccessScope: 'user' | 'project';\n+}\n",
+   "edits": [
+    {
+     "file": "packages/cli/src/modules/agents/entities/agent-thread-access.ts",
+     "op": "create_file",
+     "source": "export interface AgentThreadAccessShape {\n\townerId: string | null;\n\taccessScope: 'user' | 'project';\n}\n"
+    },
+    {
+     "file": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+     "imports": [
+      "import type { AgentThreadAccessShape } from './agent-thread-access';"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "class": "AgentExecutionThread",
+     "file": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+     "new_header": "export class AgentExecutionThread extends WithTimestampsAndStringId implements AgentThreadAccessShape {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+     "imports": [
+      "import type { AgentThreadAccess } from './entities/agent-execution-thread.entity';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+     "imports": [
+      "import type { AgentThreadAccessShape as AgentThreadAccess } from './entities/agent-thread-access';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 7,
+      "edits": 5,
+      "files": [
+       {
+        "added": 1,
+        "path": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 2,
+        "path": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 4,
+        "path": "packages/cli/src/modules/agents/entities/agent-thread-access.ts",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "5 edit(s) applied to 3 file(s) (+7 / -2 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/cli/src/modules/agents/agent-chat.controller.ts",
+       "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+       "packages/cli/src/modules/agents/agent-execution.service.ts",
+       "packages/cli/src/modules/agents/agents.module.ts",
+       "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+       "packages/cli/src/modules/agents/repositories/agent-execution-thread.repository.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/cli/src/modules/agents/*",
+       "packages/cli/src/modules/agents/entities",
+       "packages/cli/src/modules/agents/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 9,
+      "files": [
+       "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+       "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+       "packages/cli/src/modules/agents/entities/agent-thread-access.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 9 changed lines, all inside the finding's allowed files (6 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/cli/src/modules/agents/entities/agent-thread-access.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/cli/src/modules/agents/agent-chat.controller.ts",
+       "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+       "packages/cli/src/modules/agents/agent-execution.service.ts",
+       "packages/cli/src/modules/agents/agents.module.ts",
+       "packages/cli/src/modules/agents/repositories/agent-execution-thread.repository.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 5,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/cli/src/modules/agents/entities/agent-thread-access.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 5 listed dependents now depend on agent-thread-access.ts instead of agent-execution-thread.entity.ts (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 326,
+       "ccn_before": 326,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 326 -> 326 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/agents/entities/agent-thread-access.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 23658,
+       "errors_before": 23658,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 11.0,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 81
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 81 unit(s) before and after: 0 new errors (23658 before, 23658 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "8736305f8033f934",
+   "source": "llm",
+   "summary": "Add a stable AgentThreadAccessShape interface in its own file, make the thread entity implement it, and point the orchestrator service at it instead of the entity file.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 14531,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1229,
+    "schema_errors": [],
+    "usd": 0.041352
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 14531,
+  "tokens_out": 1229,
+  "usd": 0.041352
+ },
+ "finding": {
+  "file": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+  "id": "unstable_interface:fe12f277",
+  "kind": "unstable_interface",
+  "position": 6,
+  "title": "Unstable interface: agent-execution-thread.entity.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 5,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 1,
+    "path": "packages/cli/src/modules/agents/agent-execution-orchestrator.service.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 2,
+    "path": "packages/cli/src/modules/agents/entities/agent-execution-thread.entity.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 4,
+    "path": "packages/cli/src/modules/agents/entities/agent-thread-access.ts",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "fc17cdb7da0f77a3a54ee62a91e1ba130db210a07a04f321831cf70813d9f12b"
+ },
+ "predicted": null,
+ "proof_hash": "a01c4ce1e0b58730",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.284,
+   "G2": 0.002,
+   "G3": 0.005,
+   "G4": 0.002,
+   "G5": 11.032,
+   "G6": 0.1,
+   "G7": 0.087,
+   "G8": 0.0,
+   "reanalyze": 1.826
+  },
+  "seconds": 21.941
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

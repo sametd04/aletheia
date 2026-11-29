@@ -1,0 +1,214 @@
+{
+ "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+ "created": "2026-11-29T03:26:20+0100",
+ "hash": "7fcf5ec20358964d",
+ "judge_hash": "fcf9b103a05205f1",
+ "model": "claude-sonnet-5-5",
+ "not_attempted": [],
+ "proofs": [
+  {
+   "added": 156,
+   "dir": "fix_proof/file_4354d112",
+   "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+   "files": 2,
+   "id": "file:4354d112",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 1,
+   "removed": 98,
+   "title": "FileUploadSubmissionResource.java: promiscuous controller, hidden coupling",
+   "usd": 0.120646,
+   "verdict": "verified"
+  },
+  {
+   "added": 146,
+   "dir": "fix_proof/file_0dc58104",
+   "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+   "files": 3,
+   "id": "file:0dc58104",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 2,
+   "removed": 82,
+   "title": "TeamResource.java: brain controller, promiscuous controller, god class, hidden coupling",
+   "usd": 0.178046,
+   "verdict": "verified"
+  },
+  {
+   "added": 224,
+   "dir": "fix_proof/file_6f4670d4",
+   "file": "src/main/java/de/tum/cit/aet/artemis/admin/web/AdminCourseResource.java",
+   "files": 3,
+   "id": "file:6f4670d4",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 3,
+   "removed": 187,
+   "title": "AdminCourseResource.java: promiscuous controller, hidden coupling",
+   "usd": 0.144182,
+   "verdict": "verified"
+  },
+  {
+   "added": 305,
+   "dir": "fix_proof/file_ad44dc23",
+   "file": "src/main/java/de/tum/cit/aet/artemis/account/web/AccountResource.java",
+   "files": 4,
+   "id": "file:ad44dc23",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 4,
+   "removed": 188,
+   "title": "AccountResource.java: promiscuous controller, hidden coupling",
+   "usd": 0.440178,
+   "verdict": "verified"
+  },
+  {
+   "added": 207,
+   "dir": "fix_proof/file_d7384177",
+   "file": "src/main/java/de/tum/cit/aet/artemis/core/web/FileResource.java",
+   "files": 2,
+   "id": "file:d7384177",
+   "label": "REJECTED at G3 · Finding gone on re-analysis",
+   "level": 0,
+   "position": 5,
+   "removed": 98,
+   "title": "FileResource.java: brain controller, promiscuous controller, god class, hidden coupling",
+   "usd": 0.382848,
+   "verdict": "rejected"
+  },
+  {
+   "added": 446,
+   "dir": "fix_proof/file_ae9671fb",
+   "file": "src/main/java/de/tum/cit/aet/artemis/localci/service/LocalCITriggerService.java",
+   "files": 3,
+   "id": "file:ae9671fb",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 6,
+   "removed": 374,
+   "title": "LocalCITriggerService.java: god class, hidden coupling",
+   "usd": 0.23455,
+   "verdict": "verified"
+  },
+  {
+   "added": 116,
+   "dir": "fix_proof/file_cc224f59",
+   "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/ParticipationTeamWebsocketService.java",
+   "files": 2,
+   "id": "file:cc224f59",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 7,
+   "removed": 52,
+   "title": "ParticipationTeamWebsocketService.java: brain controller, god class, hidden coupling",
+   "usd": 0.082076,
+   "verdict": "verified"
+  },
+  {
+   "added": 22,
+   "dir": "fix_proof/file_69907268",
+   "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+   "files": 3,
+   "id": "file:69907268",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 8,
+   "removed": 4,
+   "title": "UserRepository.java: crossing, fat repository, hidden coupling, unstable interface",
+   "usd": 0.22459,
+   "verdict": "verified"
+  },
+  {
+   "added": 164,
+   "dir": "fix_proof/file_3015caab",
+   "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+   "files": 2,
+   "id": "file:3015caab",
+   "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+   "level": 3,
+   "position": 9,
+   "removed": 79,
+   "title": "ExerciseMappingToolsService.java: god class, hidden coupling",
+   "usd": 0.189198,
+   "verdict": "verified"
+  },
+  {
+   "added": 410,
+   "dir": "fix_proof/file_c9c91fdb",
+   "file": "src/main/webapp/app/exercise/result/result.utils.ts",
+   "files": 5,
+   "id": "file:c9c91fdb",
+   "label": "VERIFIED · structural + type-check (tsc)",
+   "level": 2,
+   "position": 10,
+   "removed": 373,
+   "title": "result.utils.ts: god class, unstable interface",
+   "usd": 0.373224,
+   "verdict": "verified"
+  }
+ ],
+ "repo": "artemis",
+ "seconds": 271.5,
+ "selftest": {
+  "decoys": [
+   {
+    "expect_gate": "G6",
+    "got_gate": "G6",
+    "name": "stub_instead_of_move",
+    "ok": true
+   },
+   {
+    "expect_gate": "G5",
+    "got_gate": "G5",
+    "name": "import_removed_still_used",
+    "ok": true
+   },
+   {
+    "expect_gate": "G6",
+    "got_gate": "G6",
+    "name": "fqn_instead_of_import",
+    "ok": true
+   },
+   {
+    "expect_gate": "G2",
+    "got_gate": "G2",
+    "name": "edits_a_test_file",
+    "ok": true
+   },
+   {
+    "expect_gate": "G4",
+    "got_gate": "G4",
+    "name": "moves_response_entity",
+    "ok": true
+   },
+   {
+    "expect_gate": "G7",
+    "got_gate": "G7",
+    "name": "drops_request_body",
+    "ok": true
+   }
+  ],
+  "positive_ok": true
+ },
+ "summary": {
+  "attempted": 10,
+  "by_level": {
+   "1": 0,
+   "2": 1,
+   "3": 8
+  },
+  "no_answer": 0,
+  "not_attempted": 0,
+  "rejected": 1,
+  "unverified": 0,
+  "verified": 9
+ },
+ "usage": {
+  "cache_hits": 2,
+  "calls": 3,
+  "tokens_in": 94374,
+  "tokens_out": 42865,
+  "usd": 0.617398
+ },
+ "version": "fix-proof 1"
+}

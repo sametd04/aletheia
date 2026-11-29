@@ -1,0 +1,63 @@
+diff --git a/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java b/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java
+--- a/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java
++++ b/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedUserConsent.java
+@@ -23,7 +23,7 @@
+ 
+ import org.keycloak.common.util.MultivaluedHashMap;
+ import org.keycloak.models.ClientScopeModel;
+-import org.keycloak.models.UserConsentModel;
++import org.keycloak.models.UserConsent;
+ 
+ /**
+  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
+@@ -37,7 +37,7 @@
+     private final Long lastUpdatedDate;
+     private boolean notExistent;
+ 
+-    public CachedUserConsent(UserConsentModel consentModel) {
++    public CachedUserConsent(UserConsent consentModel) {
+         this.clientDbId = consentModel.getClient().getId();
+         for (ClientScopeModel clientScope : consentModel.getGrantedClientScopes()) {
+             this.clientScopeIds.add(clientScope.getId());
+diff --git a/server-spi/src/main/java/org/keycloak/models/UserConsent.java b/server-spi/src/main/java/org/keycloak/models/UserConsent.java
+new file mode 100644
+--- /dev/null
++++ b/server-spi/src/main/java/org/keycloak/models/UserConsent.java
+@@ -0,0 +1,25 @@
++package org.keycloak.models;
++
++import java.util.List;
++import java.util.Set;
++
++public interface UserConsent {
++
++    ClientModel getClient();
++
++    void addGrantedClientScope(ClientScopeModel clientScope);
++
++    void addGrantedClientScope(ClientScopeModel clientScope, String parameter);
++
++    Set<ClientScopeModel> getGrantedClientScopes();
++
++    List<String> getParameters(ClientScopeModel clientScope);
++
++    Long getCreatedDate();
++
++    void setCreatedDate(Long createdDate);
++
++    Long getLastUpdatedDate();
++
++    void setLastUpdatedDate(Long lastUpdatedDate);
++}
+diff --git a/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java b/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java
+--- a/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java
++++ b/server-spi/src/main/java/org/keycloak/models/UserConsentModel.java
+@@ -27,7 +27,7 @@
+ /**
+  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
+  */
+-public class UserConsentModel {
++public class UserConsentModel implements UserConsent {
+ 
+     private final ClientModel client;
+     private final Set<ClientScopeModel> clientScopes = new HashSet<>();

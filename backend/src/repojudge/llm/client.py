@@ -56,9 +56,10 @@ class LLMError(RuntimeError):
 class InvalidSampleError(LLMError):
     """The API answered but the sample is unusable (refusal, cut at max_tokens). Carries the billed usage."""
 
-    def __init__(self, message: str, usage: dict | None = None):
+    def __init__(self, message: str, usage: dict | None = None, text: str = ""):
         super().__init__(message)
         self.usage = usage or {}
+        self.text = text or ""     # the raw reply text (for diagnosis; may be partial when cut at max_tokens)
 
 
 @dataclass(frozen=True)
@@ -164,34 +165,92 @@ def estimate_tokens(text: str) -> int:
 
 
 def complete_json(cfg: Config, system: str, user: str, sleep=time.sleep, opener=urllib.request.urlopen,
-                  max_tokens: int | None = None) -> tuple[dict, dict]:
+                  max_tokens: int | None = None, effort: str | None = None,
+                  timeout: float | None = None) -> tuple[dict, dict]:
     """One judgment call: returns (the model's JSON object, {"input_tokens", "output_tokens"} from the API).
-    max_tokens: OpenAI wire format output cap for this call (default MAX_OUTPUT_TOKENS; a fix plan needs more).
-    Raises InvalidSampleError for a refusal or a reply cut at max_tokens, LLMError for every other failure."""
+    Raises InvalidSampleError for a refusal or a reply cut at max_tokens, LLMError for every other failure.
+    max_tokens / effort / timeout override the short-judgment defaults (None keeps them: ANTHROPIC_MAX_TOKENS or
+    MAX_OUTPUT_TOKENS, ANTHROPIC_EFFORT, TIMEOUT_S or DIRECT_TIMEOUT_S); long answers such as a fix plan or code edits
+    need more."""
+    options = build_call_options(max_tokens, effort, timeout)
     if cfg.provider == DIRECT:
-        return complete_json_direct(cfg, system, user)
-    return complete_json_via_proxy(cfg, system, user, sleep, opener, max_tokens=max_tokens)
+        return complete_json_direct(cfg, system, user, **options)
+    return complete_json_via_proxy(cfg, system, user, sleep, opener, **options)
+
+
+def build_call_options(max_tokens: int | None, effort: str | None, timeout: float | None) -> dict:
+    """Only the overrides that were given, so a default call passes exactly what it passed before."""
+    options = dict(max_tokens=max_tokens, effort=effort, timeout=timeout)
+    return {k: v for k, v in options.items() if v is not None}
+
+
+def complete_text(cfg: Config, system: str, user: str, sleep=time.sleep, opener=urllib.request.urlopen,
+                  max_tokens: int | None = None, effort: str | None = None,
+                  timeout: float | None = None) -> tuple[str, dict]:
+    """Like complete_json, but returns the model's raw reply text (the caller parses it). A refusal or a reply cut at
+    max_tokens raises InvalidSampleError carrying the billed usage and the (partial) text."""
+    options = build_call_options(max_tokens, effort, timeout)
+    if cfg.provider == DIRECT:
+        return complete_text_direct(cfg, system, user, **options)
+    return complete_text_via_proxy(cfg, system, user, sleep, opener, **options)
+
+
+def complete_text_via_proxy(cfg: Config, system: str, user: str, sleep=time.sleep,
+                            opener=urllib.request.urlopen, max_tokens: int | None = None, effort: str | None = None,
+                            timeout: float | None = None) -> tuple[str, dict]:
+    body = build_request_body(cfg, system, user, max_tokens=max_tokens, effort=effort)
+    resp = post_json_with_retries(cfg.url, build_headers(cfg), body, sleep, opener,
+                                  timeout=TIMEOUT_S if timeout is None else timeout)
+    usage = parse_reply_usage(cfg.provider, resp)
+    text = _reply_text(cfg.provider, resp)
+    try:
+        if cfg.provider == "anthropic":
+            validate_stop_reason(resp.get("stop_reason"), (resp.get("stop_details") or {}).get("category"), usage,
+                                 max_tokens=body["max_tokens"])
+        else:
+            validate_finish_reason(resp, usage, max_tokens=body["max_tokens"])
+    except InvalidSampleError as e:
+        e.text = text
+        raise
+    return text, usage
+
+
+def complete_text_direct(cfg: Config, system: str, user: str, max_tokens: int | None = None,
+                         effort: str | None = None, timeout: float | None = None) -> tuple[str, dict]:
+    response = send_direct_request(cfg, system, user, **build_call_options(max_tokens, effort, timeout))
+    usage = dict(input_tokens=int(response.usage.input_tokens or 0), output_tokens=int(response.usage.output_tokens or 0))
+    text = "".join(b.text for b in response.content if b.type == "text")
+    try:
+        validate_stop_reason(response.stop_reason, getattr(response.stop_details, "category", None), usage,
+                             max_tokens=max_tokens or ANTHROPIC_MAX_TOKENS)
+    except InvalidSampleError as e:
+        e.text = text
+        raise
+    return text, usage
 
 
 # --- CHECK24 proxy (urllib) ---------------------------------------------------------------------------------------
 
 def complete_json_via_proxy(cfg: Config, system: str, user: str, sleep=time.sleep,
-                            opener=urllib.request.urlopen, max_tokens: int | None = None) -> tuple[dict, dict]:
-    body = build_request_body(cfg, system, user, max_tokens=max_tokens)
-    resp = post_json_with_retries(cfg.url, build_headers(cfg), body, sleep, opener)
+                            opener=urllib.request.urlopen, max_tokens: int | None = None, effort: str | None = None,
+                            timeout: float | None = None) -> tuple[dict, dict]:
+    body = build_request_body(cfg, system, user, max_tokens=max_tokens, effort=effort)
+    resp = post_json_with_retries(cfg.url, build_headers(cfg), body, sleep, opener,
+                                  timeout=TIMEOUT_S if timeout is None else timeout)
     usage = parse_reply_usage(cfg.provider, resp)
     if cfg.provider == "anthropic":
-        validate_stop_reason(resp.get("stop_reason"), (resp.get("stop_details") or {}).get("category"), usage)
+        validate_stop_reason(resp.get("stop_reason"), (resp.get("stop_details") or {}).get("category"), usage,
+                             max_tokens=body["max_tokens"])
     else:
-        validate_finish_reason(resp, usage, body.get("max_tokens", MAX_OUTPUT_TOKENS))
+        validate_finish_reason(resp, usage, max_tokens=body["max_tokens"])
     return parse_json_keeping_usage(lambda: parse_reply_json(cfg.provider, resp), usage), usage
 
 
-def validate_finish_reason(resp: dict, usage: dict, cap: int = MAX_OUTPUT_TOKENS) -> None:
+def validate_finish_reason(resp: dict, usage: dict, max_tokens: int = MAX_OUTPUT_TOKENS) -> None:
     """OpenAI wire format: a reply cut at max_tokens is an invalid sample (billed, so it carries its usage)."""
     choices = resp.get("choices") or [{}]
     if isinstance(choices[0], dict) and choices[0].get("finish_reason") == "length":
-        raise InvalidSampleError(f"invalid sample: cut at max_tokens ({cap})", usage)
+        raise InvalidSampleError(f"invalid sample: cut at max_tokens ({max_tokens})", usage)
 
 
 def parse_json_keeping_usage(parse, usage: dict) -> dict:
@@ -204,13 +263,20 @@ def parse_json_keeping_usage(parse, usage: dict) -> dict:
         raise InvalidSampleError(str(e), usage) from None
 
 
-def build_request_body(cfg: Config, system: str, user: str, max_tokens: int | None = None) -> dict:
-    """Anthropic format: no temperature (current Claude models reject sampling params), room for thinking, low effort."""
+def build_request_body(cfg: Config, system: str, user: str, max_tokens: int | None = None,
+                       effort: str | None = None) -> dict:
+    """Anthropic format: no temperature (current Claude models reject sampling params), room for thinking, low effort.
+    OpenAI format: `reasoning_effort` only when an effort is given (non-reasoning models reject the field)."""
     if cfg.provider == "anthropic":
-        return dict(model=cfg.model, max_tokens=ANTHROPIC_MAX_TOKENS, output_config={"effort": ANTHROPIC_EFFORT},
+        return dict(model=cfg.model, max_tokens=max_tokens or ANTHROPIC_MAX_TOKENS,
+                    output_config={"effort": effort or ANTHROPIC_EFFORT},
                     system=system, messages=[{"role": "user", "content": user}])
-    return dict(model=cfg.model, temperature=0, max_tokens=max_tokens or MAX_OUTPUT_TOKENS, response_format={"type": "json_object"},
+    body = dict(model=cfg.model, temperature=0, max_tokens=max_tokens or MAX_OUTPUT_TOKENS,
+                response_format={"type": "json_object"},
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+    if effort:
+        body["reasoning_effort"] = effort
+    return body
 
 
 def build_headers(cfg: Config) -> dict:
@@ -220,15 +286,17 @@ def build_headers(cfg: Config) -> dict:
     return h
 
 
-def post_json_with_retries(url: str, headers: dict, body: dict, sleep=time.sleep, opener=urllib.request.urlopen) -> dict:
-    """Retries 429/5xx and network errors with fixed backoff (1, 2, 4 s); any other HTTP error fails at once."""
+def post_json_with_retries(url: str, headers: dict, body: dict, sleep=time.sleep, opener=urllib.request.urlopen,
+                          timeout: float = TIMEOUT_S) -> dict:
+    """Retries 429/5xx and network errors with fixed backoff (1, 2, 4 s); any other HTTP error fails at once.
+    `timeout` is per attempt (socket read timeout), in seconds."""
     data = json.dumps(body).encode()
     last = "no attempt"
     for attempt in range(MAX_ATTEMPTS):
         if attempt:
             sleep(BACKOFF_S[min(attempt - 1, len(BACKOFF_S) - 1)])
         try:
-            with opener(urllib.request.Request(url, data=data, headers=headers, method="POST"), timeout=TIMEOUT_S) as r:
+            with opener(urllib.request.Request(url, data=data, headers=headers, method="POST"), timeout=timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             last = f"HTTP {e.code}: {_safe_text(e.read())}"
@@ -275,7 +343,7 @@ def _first_json_object(text: str):
         if start < 0 or end <= start:
             return None
         try:
-            return json.loads(text[start:end + 1])
+            return json.loads(text[start:end + 1], strict=False)   # strict=False: raw newlines / tabs inside strings
         except json.JSONDecodeError:
             return None
 
@@ -287,30 +355,37 @@ def parse_reply_usage(provider: str, resp: dict) -> dict:
     return dict(input_tokens=int(u.get("prompt_tokens") or 0), output_tokens=int(u.get("completion_tokens") or 0))
 
 
-def validate_stop_reason(stop_reason: str | None, refusal_category: str | None, usage: dict) -> None:
+def validate_stop_reason(stop_reason: str | None, refusal_category: str | None, usage: dict,
+                         max_tokens: int = ANTHROPIC_MAX_TOKENS) -> None:
     """Anthropic Messages (proxy or direct): a refusal or a reply cut at max_tokens is an invalid sample."""
     if stop_reason == "refusal":
         raise InvalidSampleError(f"refused ({refusal_category or 'no category'})", usage)
     if stop_reason == "max_tokens":
-        raise InvalidSampleError(f"invalid sample: cut at max_tokens ({ANTHROPIC_MAX_TOKENS})", usage)
+        raise InvalidSampleError(f"invalid sample: cut at max_tokens ({max_tokens})", usage)
 
 
 # --- Anthropic API direct (official SDK) --------------------------------------------------------------------------
 
-def complete_json_direct(cfg: Config, system: str, user: str) -> tuple[dict, dict]:
+def complete_json_direct(cfg: Config, system: str, user: str, max_tokens: int | None = None,
+                         effort: str | None = None, timeout: float | None = None) -> tuple[dict, dict]:
     """api.anthropic.com with the user's own key. The SDK retries 408/409/429/5xx and connection errors itself."""
-    response = send_direct_request(cfg, system, user)
+    response = send_direct_request(cfg, system, user, **build_call_options(max_tokens, effort, timeout))
     usage = dict(input_tokens=int(response.usage.input_tokens or 0), output_tokens=int(response.usage.output_tokens or 0))
-    validate_stop_reason(response.stop_reason, getattr(response.stop_details, "category", None), usage)
+    validate_stop_reason(response.stop_reason, getattr(response.stop_details, "category", None), usage,
+                         max_tokens=max_tokens or ANTHROPIC_MAX_TOKENS)
     text = "".join(b.text for b in response.content if b.type == "text")
     return parse_json_keeping_usage(lambda: parse_json_object(text), usage), usage
 
 
-def send_direct_request(cfg: Config, system: str, user: str):
-    """Messages API call; claude-opus-5-5 / claude-sonnet-5-5 go through the beta endpoint with server-side fallbacks."""
+def send_direct_request(cfg: Config, system: str, user: str, max_tokens: int | None = None,
+                        effort: str | None = None, timeout: float | None = None):
+    """Messages API call; claude-opus-5-5 / claude-sonnet-5-5 go through the beta endpoint with server-side fallbacks.
+    `timeout` (s) overrides the client's DIRECT_TIMEOUT_S for this request only."""
     import anthropic
     client = make_anthropic_client(cfg)
-    request = build_direct_request(cfg, system, user)
+    request = build_direct_request(cfg, system, user, max_tokens=max_tokens, effort=effort)
+    if timeout is not None:
+        request["timeout"] = timeout
     try:
         if is_server_fallback_enabled(cfg.model):
             return client.beta.messages.create(betas=[DIRECT_FALLBACK_BETA], fallbacks="default", **request)
@@ -331,10 +406,12 @@ def send_direct_request(cfg: Config, system: str, user: str):
         raise LLMError(f"Anthropic API network error or timeout (after SDK retries): {type(e).__name__}") from None
 
 
-def build_direct_request(cfg: Config, system: str, user: str) -> dict:
+def build_direct_request(cfg: Config, system: str, user: str, max_tokens: int | None = None,
+                         effort: str | None = None) -> dict:
     """No temperature (Opus/Sonnet 5.5 reject sampling params, Haiku 5.5 non-default ones); no `thinking` (cannot be
     disabled on Opus 5.5), low effort instead; 4096 tokens because thinking tokens count toward max_tokens."""
-    return dict(model=cfg.model, max_tokens=ANTHROPIC_MAX_TOKENS, output_config={"effort": ANTHROPIC_EFFORT},
+    return dict(model=cfg.model, max_tokens=max_tokens or ANTHROPIC_MAX_TOKENS,
+                output_config={"effort": effort or ANTHROPIC_EFFORT},
                 system=system, messages=[{"role": "user", "content": user}])
 
 

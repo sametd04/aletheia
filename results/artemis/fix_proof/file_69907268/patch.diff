@@ -1,0 +1,70 @@
+diff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java
+new file mode 100644
+--- /dev/null
++++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java
+@@ -0,0 +1,15 @@
++package de.tum.cit.aet.artemis.account.repository;
++
++import java.util.Optional;
++
++import de.tum.cit.aet.artemis.account.domain.User;
++
++/**
++ * Stable view on the user repository operations used by dependents.
++ */
++public interface UserAccountLookup {
++
++    Optional<User> findOneWithAuthoritiesByLogin(String login);
++
++    <S extends User> S save(S entity);
++}
+diff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java
+--- a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java
++++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java
+@@ -73,7 +73,7 @@
+ @Profile(PROFILE_CORE)
+ @Lazy
+ @Repository
+-public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {
++public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {
+ 
+     @Query("SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId")
+     Optional<User> findByIdForDeletion(@Param("userId") long userId);
+@@ -1888,4 +1888,7 @@
+                 .and(orderByColumn(search.sortedColumn(), search.sortingOrder()));
+         return findAll(spec, pageable);
+     }
++
++    @Override
++    <S extends User> S save(S entity);
+ }
+diff --git a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java
+--- a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java
++++ b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java
+@@ -36,7 +36,7 @@
+ import de.tum.cit.aet.artemis.account.domain.Authority;
+ import de.tum.cit.aet.artemis.account.domain.User;
+ import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;
+-import de.tum.cit.aet.artemis.account.repository.UserRepository;
++import de.tum.cit.aet.artemis.account.repository.UserAccountLookup;
+ import de.tum.cit.aet.artemis.account.service.ArtemisSuccessfulLoginService;
+ import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
+ import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;
+@@ -78,7 +78,7 @@
+ 
+     private final UserCreationService userCreationService;
+ 
+-    private final UserRepository userRepository;
++    private final UserAccountLookup userRepository;
+ 
+     private final SAML2Properties properties;
+ 
+@@ -94,7 +94,7 @@
+      * @param properties           The properties
+      * @param userCreationService  The user creation service
+      */
+-    public SAML2Service(final AuditEventRepository auditEventRepository, final UserRepository userRepository, final SAML2Properties properties,
++    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,
+             final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {
+         this.auditEventRepository = auditEventRepository;
+         this.userRepository = userRepository;

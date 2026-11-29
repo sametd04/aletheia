@@ -311,6 +311,7 @@ function evidenceCard(i) {
   }
   if (typeof ecFixPlan === 'function') { const fp = ecFixPlan(card); if (fp) tx.append(fp); }   // js/judge/fix_plan.js, collapsed
   if (typeof ecSecurity === 'function') { const sc = ecSecurity(e0 ? e0.file : null); if (sc) tx.append(sc); }   // js/judge/security.js, only when this file imports a vulnerable library
+  if (typeof ecFixProof === 'function') { const fp = ecFixProof(card, f); if (fp) tx.append(fp); }   // js/judge/fix_proof.js
   box.append(tx);
   const cw = el('div', 'ec-code');
   const notes = f.evidence.filter(e => e0 && e.file === e0.file).sort((p, q) => p.start - q.start).slice(0, 6);

@@ -1,0 +1,13 @@
+diff --git a/scim/model/pom.xml b/scim/model/pom.xml
+--- a/scim/model/pom.xml
++++ b/scim/model/pom.xml
+@@ -28,5 +28,9 @@
+             <groupId>jakarta.persistence</groupId>
+             <artifactId>jakarta.persistence-api</artifactId>
+         </dependency>
++        <dependency>
++            <groupId>org.keycloak</groupId>
++            <artifactId>keycloak-server-spi-private</artifactId>
++        </dependency>
+     </dependencies>
+ </project>

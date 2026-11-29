@@ -1,0 +1,75 @@
+diff --git a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
+--- a/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
++++ b/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java
+@@ -90,7 +90,7 @@
+ import org.keycloak.models.UserCredentialModel;
+ import org.keycloak.models.UserModel;
+ import org.keycloak.models.UserSessionModel;
+-import org.keycloak.models.UserVerifiableCredentialModel;
++import org.keycloak.models.UserVerifiableCredential;
+ import org.keycloak.models.WebAuthnPolicy;
+ import org.keycloak.models.credential.OTPCredentialModel;
+ import org.keycloak.models.light.LightweightUserAdapter;
+@@ -1097,7 +1097,7 @@
+         return consentRep;
+     }
+ 
+-    public static UserVerifiableCredentialRepresentation toRepresentation(UserVerifiableCredentialModel model, String credentialScopeName) {
++    public static UserVerifiableCredentialRepresentation toRepresentation(UserVerifiableCredential model, String credentialScopeName) {
+         UserVerifiableCredentialRepresentation rep = new UserVerifiableCredentialRepresentation();
+         rep.setCredentialScopeName(credentialScopeName);
+         rep.setRevision(model.getRevision());
+@@ -1107,7 +1107,7 @@
+         return rep;
+     }
+ 
+-    public static UserVerifiableCredentialRepresentation toRepresentation(UserVerifiableCredentialModel model, RealmModel realm) {
++    public static UserVerifiableCredentialRepresentation toRepresentation(UserVerifiableCredential model, RealmModel realm) {
+         ClientScopeModel clientScope = realm.getClientScopeById(model.getClientScopeId());
+         String scopeName = null;
+ 
+@@ -1578,7 +1578,7 @@
+ 
+     public static IssuedVerifiableCredentialRepresentation toRepresentation(IssuedVerifiableCredentialModel model, KeycloakSession session, RealmModel realm) {
+         String credentialType = null;
+-        UserVerifiableCredentialModel vcModel = session.users().getVerifiableCredentialById(model.getVerifiableCredentialId());
++        UserVerifiableCredential vcModel = session.users().getVerifiableCredentialById(model.getVerifiableCredentialId());
+         if (vcModel != null) {
+             ClientScopeModel clientScope = realm.getClientScopeById(vcModel.getClientScopeId());
+             if (clientScope != null) {
+diff --git a/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredential.java b/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredential.java
+new file mode 100644
+--- /dev/null
++++ b/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredential.java
+@@ -0,0 +1,19 @@
++package org.keycloak.models;
++
++import java.util.List;
++import java.util.Map;
++
++public interface UserVerifiableCredential {
++
++    String getId();
++
++    String getClientScopeId();
++
++    String getRevision();
++
++    Long getCreatedDate();
++
++    Long getUpdatedDate();
++
++    Map<String, List<String>> getUserAttributes();
++}
+diff --git a/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredentialModel.java b/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredentialModel.java
+--- a/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredentialModel.java
++++ b/server-spi/src/main/java/org/keycloak/models/UserVerifiableCredentialModel.java
+@@ -3,7 +3,7 @@
+ import java.util.List;
+ import java.util.Map;
+ 
+-public class UserVerifiableCredentialModel {
++public class UserVerifiableCredentialModel implements UserVerifiableCredential {
+ 
+     private String id;
+     private String clientScopeId;

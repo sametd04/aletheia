@@ -1,0 +1,872 @@
+{
+ "accepted_attempt": 2,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java\n@@ -0,0 +1,162 @@\n+package de.tum.cit.aet.artemis.atlas.service;\n+\n+import java.util.List;\n+import java.util.Map;\n+import java.util.Optional;\n+import java.util.Set;\n+import java.util.stream.Collectors;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+import org.springframework.context.annotation.Conditional;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.stereotype.Service;\n+\n+import tools.jackson.core.JacksonException;\n+import tools.jackson.databind.json.JsonMapper;\n+\n+import de.tum.cit.aet.artemis.atlas.config.AtlasLLMEnabled;\n+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;\n+import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;\n+import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;\n+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;\n+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;\n+import de.tum.cit.aet.artemis.atlas.service.ExerciseMappingToolsService.ExerciseCompetencyMappingOperation;\n+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;\n+import de.tum.cit.aet.artemis.course.domain.Course;\n+import de.tum.cit.aet.artemis.course.repository.CourseRepository;\n+import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n+\n+/**\n+ * Builds exercise-to-competency mapping previews for the Exercise Mapper Agent tools.\n+ */\n+@Lazy\n+@Service\n+@Conditional(AtlasLLMEnabled.class)\n+public class ExerciseMappingPreviewService {\n+\n+    private static final Logger log = LoggerFactory.getLogger(ExerciseMappingPreviewService.class);\n+\n+    private final ExerciseRepository exerciseRepository;\n+\n+    private final CourseCompetencyRepository courseCompetencyRepository;\n+\n+    private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;\n+\n+    private final CourseRepository courseRepository;\n+\n+    private final AtlasAgentSessionCacheService sessionCacheService;\n+\n+    private final JsonMapper objectMapper = JsonObjectMapper.get();\n+\n+    public ExerciseMappingPreviewService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n+            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AtlasAgentSessionCacheService sessionCacheService) {\n+        this.exerciseRepository = exerciseRepository;\n+        this.courseCompetencyRepository = courseCompetencyRepository;\n+        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n+        this.courseRepository = courseRepository;\n+        this.sessionCacheService = sessionCacheService;\n+    }\n+\n+    /**\n+     * Generates a preview of exercise-to-competency mappings before saving.\n+     *\n+     * @param courseId   The course ID\n+     * @param exerciseId The exercise ID to map\n+     * @param mappings   List of competency mappings (can include suggested mappings)\n+     * @param viewOnly   If true, no action buttons shown (for display only)\n+     * @return JSON string with preview data or error message\n+     */\n+    public String previewExerciseCompetencyMapping(Long courseId, Long exerciseId, List<ExerciseCompetencyMappingOperation> mappings, Boolean viewOnly) {\n+\n+        ExerciseMappingToolsService.exerciseMappingPreviewRejected.set(true);\n+        try {\n+            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n+\n+            Optional<Course> courseOpt = courseRepository.findById(courseId);\n+            if (courseOpt.isEmpty()) {\n+                return error(\"Course not found with ID: \" + courseId);\n+            }\n+\n+            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n+\n+            if (mappings == null) {\n+                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n+            }\n+            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n+                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n+            }\n+\n+            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n+                    .distinct().count();\n+            if (suggestedCount > 3) {\n+                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n+                        + \"and set suggested=false for the others, then retry the preview.\");\n+            }\n+\n+            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n+            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n+            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n+                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n+            if (allCompetencyIds.stream().anyMatch(id -> {\n+                CourseCompetency competency = competencyById.get(id);\n+                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n+            })) {\n+                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n+            }\n+\n+            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n+            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n+\n+            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n+                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n+                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n+            }).toList(), viewOnly != null && viewOnly);\n+\n+            ExerciseMappingToolsService.exerciseMappingPreview.set(preview);\n+\n+            // Also write to Hazelcast so cross-node requests can retrieve the preview\n+            String sessionId = ExerciseMappingToolsService.currentSessionId.get();\n+            if (sessionId != null) {\n+                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n+            }\n+\n+            ExerciseMappingToolsService.exerciseMappingPreviewRejected.remove();\n+            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n+\n+        }\n+        catch (Exception e) {\n+            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n+            return error(\"Failed to generate preview: \" + e.getMessage());\n+        }\n+    }\n+\n+    private Exercise loadAndValidateExercise(Long exerciseId, Long courseId) {\n+        Exercise exercise = exerciseRepository.findWithCompetenciesById(exerciseId).orElseThrow(() -> new IllegalArgumentException(\"Exercise not found with ID: \" + exerciseId));\n+\n+        if (!courseId.equals(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId())) {\n+            throw new IllegalArgumentException(\"Exercise \" + exerciseId + \" does not belong to course \" + courseId);\n+        }\n+\n+        return exercise;\n+    }\n+\n+    private String success(String message) {\n+        try {\n+            return objectMapper.writeValueAsString(Map.of(\"success\", true, \"message\", message));\n+        }\n+        catch (JacksonException e) {\n+            return \"{\\\"success\\\": true, \\\"message\\\": \\\"Operation completed\\\"}\";\n+        }\n+    }\n+\n+    private String error(String message) {\n+        try {\n+            return objectMapper.writeValueAsString(Map.of(\"success\", false, \"error\", message));\n+        }\n+        catch (JacksonException e) {\n+            return \"{\\\"success\\\": false, \\\"error\\\": \\\"Operation failed\\\"}\";\n+        }\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n@@ -4,7 +4,6 @@\n import java.util.List;\n import java.util.Map;\n import java.util.Optional;\n-import java.util.Set;\n import java.util.stream.Collectors;\n \n import jakarta.validation.constraints.NotNull;\n@@ -101,16 +100,16 @@\n      * ThreadLocal storage for the current session ID.\n      * Set by AtlasAgentService before delegating to the Exercise Mapper sub-agent.\n      */\n-    private static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);\n+    static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);\n \n     /**\n      * ThreadLocal storage for exercise mapping preview data.\n      * Used to pass preview data from tool methods to the service layer for rendering in the client.\n      */\n-    private static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();\n+    static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();\n \n     /** Suppresses a retained preview when its latest replacement failed, until another preview succeeds. */\n-    private static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();\n+    static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();\n \n     /**\n      * ThreadLocal storage for user-selected exercise mappings (from the client approval payload).\n@@ -164,20 +163,20 @@\n \n     private final UserRepository userRepository;\n \n-    private final AtlasAgentSessionCacheService sessionCacheService;\n+    private final ExerciseMappingPreviewService exerciseMappingPreviewService;\n \n     private final JsonMapper objectMapper = JsonObjectMapper.get();\n \n     public ExerciseMappingToolsService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n             CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,\n-            UserRepository userRepository, AtlasAgentSessionCacheService sessionCacheService) {\n+            UserRepository userRepository, ExerciseMappingPreviewService exerciseMappingPreviewService) {\n         this.exerciseRepository = exerciseRepository;\n         this.courseCompetencyRepository = courseCompetencyRepository;\n         this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n         this.courseRepository = courseRepository;\n         this.authorizationCheckService = authorizationCheckService;\n         this.userRepository = userRepository;\n-        this.sessionCacheService = sessionCacheService;\n+        this.exerciseMappingPreviewService = exerciseMappingPreviewService;\n     }\n \n     /**\n@@ -231,67 +230,7 @@\n             @ToolParam(description = \"The ID of the exercise to map\") Long exerciseId,\n             @ToolParam(description = \"List of competency mappings with competencyId, weight (0.25/0.5/1.0) and suggested.\") List<ExerciseCompetencyMappingOperation> mappings,\n             @ToolParam(description = \"If true, display only (no action buttons)\") Boolean viewOnly) {\n-\n-        exerciseMappingPreviewRejected.set(true);\n-        try {\n-            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n-\n-            Optional<Course> courseOpt = courseRepository.findById(courseId);\n-            if (courseOpt.isEmpty()) {\n-                return error(\"Course not found with ID: \" + courseId);\n-            }\n-\n-            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n-\n-            if (mappings == null) {\n-                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n-            }\n-            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n-                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n-            }\n-\n-            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n-                    .distinct().count();\n-            if (suggestedCount > 3) {\n-                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n-                        + \"and set suggested=false for the others, then retry the preview.\");\n-            }\n-\n-            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n-            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n-            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n-                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n-            if (allCompetencyIds.stream().anyMatch(id -> {\n-                CourseCompetency competency = competencyById.get(id);\n-                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n-            })) {\n-                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n-            }\n-\n-            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n-            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n-\n-            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n-                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n-                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n-            }).toList(), viewOnly != null && viewOnly);\n-\n-            exerciseMappingPreview.set(preview);\n-\n-            // Also write to Hazelcast so cross-node requests can retrieve the preview\n-            String sessionId = currentSessionId.get();\n-            if (sessionId != null) {\n-                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n-            }\n-\n-            exerciseMappingPreviewRejected.remove();\n-            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n-\n-        }\n-        catch (Exception e) {\n-            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n-            return error(\"Failed to generate preview: \" + e.getMessage());\n-        }\n+        return exerciseMappingPreviewService.previewExerciseCompetencyMapping(courseId, exerciseId, mappings, viewOnly);\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.atlas.service;\n\nimport java.util.List;\nimport java.util.Map;\nimport java.util.Optional;\nimport java.util.Set;\nimport java.util.stream.Collectors;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.context.annotation.Conditional;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.stereotype.Service;\n\nimport tools.jackson.core.JacksonException;\nimport tools.jackson.databind.json.JsonMapper;\n\nimport de.tum.cit.aet.artemis.atlas.config.AtlasLLMEnabled;\nimport de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;\nimport de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;\nimport de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;\nimport de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;\nimport de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;\nimport de.tum.cit.aet.artemis.atlas.service.ExerciseMappingToolsService.ExerciseCompetencyMappingOperation;\nimport de.tum.cit.aet.artemis.core.util.JsonObjectMapper;\nimport de.tum.cit.aet.artemis.course.domain.Course;\nimport de.tum.cit.aet.artemis.course.repository.CourseRepository;\nimport de.tum.cit.aet.artemis.exercise.domain.Exercise;\nimport de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n\n/**\n * Builds exercise-to-competency mapping previews for the Exercise Mapper Agent tools.\n */\n@Lazy\n@Service\n@Conditional(AtlasLLMEnabled.class)\npublic class ExerciseMappingPreviewService {\n\n    private static final Logger log = LoggerFactory.getLogger(ExerciseMappingPreviewService.class);\n\n    private final ExerciseRepository exerciseRepository;\n\n    private final CourseCompetencyRepository courseCompetencyRepository;\n\n    private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;\n\n    private final CourseRepository courseRepository;\n\n    private final AtlasAgentSessionCacheService sessionCacheService;\n\n    private final JsonMapper objectMapper = JsonObjectMapper.get();\n\n    public ExerciseMappingPreviewService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AtlasAgentSessionCacheService sessionCacheService) {\n        this.exerciseRepository = exerciseRepository;\n        this.courseCompetencyRepository = courseCompetencyRepository;\n        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n        this.courseRepository = courseRepository;\n        this.sessionCacheService = sessionCacheService;\n    }\n\n    /**\n     * Generates a preview of exercise-to-competency mappings before saving.\n     *\n     * @param courseId   The course ID\n     * @param exerciseId The exercise ID to map\n     * @param mappings   List of competency mappings (can include suggested mappings)\n     * @param viewOnly   If true, no action buttons shown (for display only)\n     * @return JSON string with preview data or error message\n     */\n    public String previewExerciseCompetencyMapping(Long courseId, Long exerciseId, List<ExerciseCompetencyMappingOperation> mappings, Boolean viewOnly) {\n\n        ExerciseMappingToolsService.exerciseMappingPreviewRejected.set(true);\n        try {\n            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n\n            Optional<Course> courseOpt = courseRepository.findById(courseId);\n            if (courseOpt.isEmpty()) {\n                return error(\"Course not found with ID: \" + courseId);\n            }\n\n            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n\n            if (mappings == null) {\n                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n            }\n            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n            }\n\n            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n                    .distinct().count();\n            if (suggestedCount > 3) {\n                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n                        + \"and set suggested=false for the others, then retry the preview.\");\n            }\n\n            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n            if (allCompetencyIds.stream().anyMatch(id -> {\n                CourseCompetency competency = competencyById.get(id);\n                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n            })) {\n                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n            }\n\n            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n\n            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n            }).toList(), viewOnly != null && viewOnly);\n\n            ExerciseMappingToolsService.exerciseMappingPreview.set(preview);\n\n            // Also write to Hazelcast so cross-node requests can retrieve the preview\n            String sessionId = ExerciseMappingToolsService.currentSessionId.get();\n            if (sessionId != null) {\n                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n            }\n\n            ExerciseMappingToolsService.exerciseMappingPreviewRejected.remove();\n            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n\n        }\n        catch (Exception e) {\n            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n            return error(\"Failed to generate preview: \" + e.getMessage());\n        }\n    }\n\n    private Exercise loadAndValidateExercise(Long exerciseId, Long courseId) {\n        Exercise exercise = exerciseRepository.findWithCompetenciesById(exerciseId).orElseThrow(() -> new IllegalArgumentException(\"Exercise not found with ID: \" + exerciseId));\n\n        if (!courseId.equals(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId())) {\n            throw new IllegalArgumentException(\"Exercise \" + exerciseId + \" does not belong to course \" + courseId);\n        }\n\n        return exercise;\n    }\n\n    private String success(String message) {\n        try {\n            return objectMapper.writeValueAsString(Map.of(\"success\", true, \"message\", message));\n        }\n        catch (JacksonException e) {\n            return \"{\\\"success\\\": true, \\\"message\\\": \\\"Operation completed\\\"}\";\n        }\n    }\n\n    private String error(String message) {\n        try {\n            return objectMapper.writeValueAsString(Map.of(\"success\", false, \"error\", message));\n        }\n        catch (JacksonException e) {\n            return \"{\\\"success\\\": false, \\\"error\\\": \\\"Operation failed\\\"}\";\n        }\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "previewExerciseCompetencyMapping",
+     "new_source": "public String previewExerciseCompetencyMapping(@ToolParam(description = \"The ID of the course\") Long courseId,\n            @ToolParam(description = \"The ID of the exercise to map\") Long exerciseId,\n            @ToolParam(description = \"List of competency mappings with competencyId, weight (0.25/0.5/1.0) and suggested.\") List<ExerciseCompetencyMappingOperation> mappings,\n            @ToolParam(description = \"If true, display only (no action buttons)\") Boolean viewOnly) {\n        return exerciseMappingPreviewService.previewExerciseCompetencyMapping(courseId, exerciseId, mappings, viewOnly);\n    }",
+     "op": "replace_method",
+     "start_line": 230
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "currentSessionId",
+     "new_source": "static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);",
+     "op": "replace_method",
+     "start_line": 104
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "exerciseMappingPreview",
+     "new_source": "static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();",
+     "op": "replace_method",
+     "start_line": 110
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "exerciseMappingPreviewRejected",
+     "new_source": "static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();",
+     "op": "replace_method",
+     "start_line": 113
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "sessionCacheService",
+     "new_source": "private final ExerciseMappingPreviewService exerciseMappingPreviewService;",
+     "op": "replace_method",
+     "start_line": 167
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "ExerciseMappingToolsService",
+     "new_source": "public ExerciseMappingToolsService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,\n            UserRepository userRepository, ExerciseMappingPreviewService exerciseMappingPreviewService) {\n        this.exerciseRepository = exerciseRepository;\n        this.courseCompetencyRepository = courseCompetencyRepository;\n        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n        this.courseRepository = courseRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.userRepository = userRepository;\n        this.exerciseMappingPreviewService = exerciseMappingPreviewService;\n    }",
+     "op": "replace_method",
+     "start_line": 171
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "imports": [
+      "java.util.Set"
+     ],
+     "op": "remove_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G6",
+   "gates": [
+    {
+     "evidence": {
+      "added": 169,
+      "edits": 8,
+      "files": [
+       {
+        "added": 162,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 7,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+        "removed": 68,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 68
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "8 edit(s) applied to 2 file(s) (+169 / -68 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/*",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 237,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "strategy": "extract_class"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 237 changed lines, all inside the finding's allowed files (1 allowed, caps 12 files / 4 new / 1500 lines for extract_class)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "god_class"
+      ],
+      "lead": [
+       "god_class",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "measured": {
+       "after": 37,
+       "before": 48,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the god_class: WMC 48 -> 37, and no new god_class appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 19,
+        "before": 0,
+        "headroom": 28,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse; ExerciseMappingPreviewService.java WMC 0 -> 19 (headroom 28 to 47)."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 33,
+       "calls_removed": 33,
+       "ccn_after": 56,
+       "ccn_before": 48,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 10,
+       "literals_removed": 10,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      },
+      "offending": {
+       "file": "",
+       "line": 0,
+       "text": "",
+       "why": "Complexity over the changed files goes 48 -> 56 (+8; allowed -2..+7): code was added, not moved."
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "failed",
+     "summary": "Complexity over the changed files goes 48 -> 56 (+8; allowed -2..+7): code was added, not moved."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 823,
+       "errors_before": 804,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 11,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 12,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 48,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 49,
+         "message": "Service cannot be resolved to a type",
+         "reason": "Service is imported from library org.springframework.stereotype (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 50,
+         "message": "Conditional cannot be resolved to a type",
+         "reason": "Conditional is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 53,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 340,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 418,
+         "message": "JacksonException cannot be resolved to a type",
+         "reason": "JacksonException is imported from library tools.jackson.core (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 430,
+         "message": "JacksonException cannot be resolved to a type",
+         "reason": "JacksonException is imported from library tools.jackson.core (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/AtlasExerciseMappingPreviewLifecycleTest.java",
+         "line": 23,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/AtlasExerciseMappingPreviewLifecycleTest.java",
+         "line": 24,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/AtlasExerciseMappingPreviewLifecycleTest.java",
+         "line": 25,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 25,
+         "message": "The import tools cannot be resolved",
+         "reason": "library import tools (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 26,
+         "message": "The import tools cannot be resolved",
+         "reason": "library import tools (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 87,
+         "message": "The method get() from the type JsonObjectMapper refers to the missing type JsonMapper",
+         "reason": "JsonMapper is a library type (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 418,
+         "message": "JsonMapper cannot be resolved to a type",
+         "reason": "JsonMapper is imported from library tools.jackson.databind.json (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 519,
+         "message": "JsonMapper cannot be resolved to a type",
+         "reason": "JsonMapper is imported from library tools.jackson.databind.json (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 540,
+         "message": "JsonMapper cannot be resolved to a type",
+         "reason": "JsonMapper is imported from library tools.jackson.databind.json (no jars on the class path)"
+        }
+       ],
+       "excused_count": 18,
+       "jdt_seconds": {
+        "after": 0.56,
+        "before": 1.51
+       },
+       "new_error_count": 1,
+       "reason": "",
+       "seconds": 2.2,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 9
+      },
+      "new_errors": [
+       {
+        "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+        "line": 88,
+        "message": "The constructor ExerciseMappingToolsService(ExerciseTestRepository, CourseCompetencyRepository, CompetencyExerciseLinkTestRepository, CourseTestRepository, AuthorizationCheckService, UserTestRepository, AtlasAgentSessionCacheService) is undefined"
+       }
+      ],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "failed",
+     "summary": "JDT: 1 new compile error(s), first ExerciseMappingToolsServiceTest.java:88 The constructor ExerciseMappingToolsService(ExerciseTestRepository, CourseCompetencyRepository, CompetencyExerciseLinkTe."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G6"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G6."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed)."
+    }
+   ],
+   "moved": [
+    {
+     "from": "ExerciseMappingToolsService.previewExerciseCompetencyMapping",
+     "to": "ExerciseMappingPreviewService.previewExerciseCompetencyMapping"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "c9b3da12f58930b6",
+   "source": "llm",
+   "summary": "Extract previewExerciseCompetencyMapping into a new ExerciseMappingPreviewService; the tools service keeps a one-line delegate and the shared ThreadLocals become package-private.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 13884,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5886,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.086628
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java\n@@ -0,0 +1,155 @@\n+package de.tum.cit.aet.artemis.atlas.service;\n+\n+import java.util.List;\n+import java.util.Map;\n+import java.util.Optional;\n+import java.util.Set;\n+import java.util.stream.Collectors;\n+\n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n+\n+import tools.jackson.core.JacksonException;\n+import tools.jackson.databind.json.JsonMapper;\n+\n+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;\n+import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;\n+import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;\n+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;\n+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;\n+import de.tum.cit.aet.artemis.atlas.service.ExerciseMappingToolsService.ExerciseCompetencyMappingOperation;\n+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;\n+import de.tum.cit.aet.artemis.course.domain.Course;\n+import de.tum.cit.aet.artemis.course.repository.CourseRepository;\n+import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n+\n+/**\n+ * Builds exercise-to-competency mapping previews for the Exercise Mapper Agent tools.\n+ */\n+public class ExerciseMappingPreviewService {\n+\n+    private static final Logger log = LoggerFactory.getLogger(ExerciseMappingPreviewService.class);\n+\n+    private static final JsonMapper objectMapper = JsonObjectMapper.get();\n+\n+    private final ExerciseRepository exerciseRepository;\n+\n+    private final CourseCompetencyRepository courseCompetencyRepository;\n+\n+    private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;\n+\n+    private final CourseRepository courseRepository;\n+\n+    private final AtlasAgentSessionCacheService sessionCacheService;\n+\n+    public ExerciseMappingPreviewService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n+            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AtlasAgentSessionCacheService sessionCacheService) {\n+        this.exerciseRepository = exerciseRepository;\n+        this.courseCompetencyRepository = courseCompetencyRepository;\n+        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n+        this.courseRepository = courseRepository;\n+        this.sessionCacheService = sessionCacheService;\n+    }\n+\n+    /**\n+     * Generates a preview of exercise-to-competency mappings before saving.\n+     *\n+     * @param courseId   The course ID\n+     * @param exerciseId The exercise ID to map\n+     * @param mappings   List of competency mappings (can include suggested mappings)\n+     * @param viewOnly   If true, no action buttons shown (for display only)\n+     * @return JSON string with preview data or error message\n+     */\n+    public String previewExerciseCompetencyMapping(Long courseId, Long exerciseId, List<ExerciseCompetencyMappingOperation> mappings, Boolean viewOnly) {\n+\n+        ExerciseMappingToolsService.exerciseMappingPreviewRejected.set(true);\n+        try {\n+            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n+\n+            Optional<Course> courseOpt = courseRepository.findById(courseId);\n+            if (courseOpt.isEmpty()) {\n+                return error(\"Course not found with ID: \" + courseId);\n+            }\n+\n+            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n+\n+            if (mappings == null) {\n+                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n+            }\n+            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n+                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n+            }\n+\n+            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n+                    .distinct().count();\n+            if (suggestedCount > 3) {\n+                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n+                        + \"and set suggested=false for the others, then retry the preview.\");\n+            }\n+\n+            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n+            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n+            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n+                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n+            if (allCompetencyIds.stream().anyMatch(id -> {\n+                CourseCompetency competency = competencyById.get(id);\n+                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n+            })) {\n+                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n+            }\n+\n+            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n+            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n+\n+            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n+                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n+                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n+            }).toList(), viewOnly != null && viewOnly);\n+\n+            ExerciseMappingToolsService.exerciseMappingPreview.set(preview);\n+\n+            // Also write to Hazelcast so cross-node requests can retrieve the preview\n+            String sessionId = ExerciseMappingToolsService.currentSessionId.get();\n+            if (sessionId != null) {\n+                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n+            }\n+\n+            ExerciseMappingToolsService.exerciseMappingPreviewRejected.remove();\n+            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n+\n+        }\n+        catch (Exception e) {\n+            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n+            return error(\"Failed to generate preview: \" + e.getMessage());\n+        }\n+    }\n+\n+    private Exercise loadAndValidateExercise(Long exerciseId, Long courseId) {\n+        Exercise exercise = exerciseRepository.findWithCompetenciesById(exerciseId).orElseThrow(() -> new IllegalArgumentException(\"Exercise not found with ID: \" + exerciseId));\n+\n+        if (!courseId.equals(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId())) {\n+            throw new IllegalArgumentException(\"Exercise \" + exerciseId + \" does not belong to course \" + courseId);\n+        }\n+\n+        return exercise;\n+    }\n+\n+    static String success(String message) {\n+        try {\n+            return objectMapper.writeValueAsString(Map.of(\"success\", true, \"message\", message));\n+        }\n+        catch (JacksonException e) {\n+            return \"{\\\"success\\\": true, \\\"message\\\": \\\"Operation completed\\\"}\";\n+        }\n+    }\n+\n+    static String error(String message) {\n+        try {\n+            return objectMapper.writeValueAsString(Map.of(\"success\", false, \"error\", message));\n+        }\n+        catch (JacksonException e) {\n+            return \"{\\\"success\\\": false, \\\"error\\\": \\\"Operation failed\\\"}\";\n+        }\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java\n@@ -4,7 +4,6 @@\n import java.util.List;\n import java.util.Map;\n import java.util.Optional;\n-import java.util.Set;\n import java.util.stream.Collectors;\n \n import jakarta.validation.constraints.NotNull;\n@@ -101,16 +100,16 @@\n      * ThreadLocal storage for the current session ID.\n      * Set by AtlasAgentService before delegating to the Exercise Mapper sub-agent.\n      */\n-    private static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);\n+    static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);\n \n     /**\n      * ThreadLocal storage for exercise mapping preview data.\n      * Used to pass preview data from tool methods to the service layer for rendering in the client.\n      */\n-    private static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();\n+    static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();\n \n     /** Suppresses a retained preview when its latest replacement failed, until another preview succeeds. */\n-    private static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();\n+    static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();\n \n     /**\n      * ThreadLocal storage for user-selected exercise mappings (from the client approval payload).\n@@ -164,7 +163,7 @@\n \n     private final UserRepository userRepository;\n \n-    private final AtlasAgentSessionCacheService sessionCacheService;\n+    private final ExerciseMappingPreviewService exerciseMappingPreviewService;\n \n     private final JsonMapper objectMapper = JsonObjectMapper.get();\n \n@@ -177,7 +176,8 @@\n         this.courseRepository = courseRepository;\n         this.authorizationCheckService = authorizationCheckService;\n         this.userRepository = userRepository;\n-        this.sessionCacheService = sessionCacheService;\n+        this.exerciseMappingPreviewService = new ExerciseMappingPreviewService(exerciseRepository, courseCompetencyRepository, competencyExerciseLinkRepository,\n+                courseRepository, sessionCacheService);\n     }\n \n     /**\n@@ -231,67 +231,7 @@\n             @ToolParam(description = \"The ID of the exercise to map\") Long exerciseId,\n             @ToolParam(description = \"List of competency mappings with competencyId, weight (0.25/0.5/1.0) and suggested.\") List<ExerciseCompetencyMappingOperation> mappings,\n             @ToolParam(description = \"If true, display only (no action buttons)\") Boolean viewOnly) {\n-\n-        exerciseMappingPreviewRejected.set(true);\n-        try {\n-            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n-\n-            Optional<Course> courseOpt = courseRepository.findById(courseId);\n-            if (courseOpt.isEmpty()) {\n-                return error(\"Course not found with ID: \" + courseId);\n-            }\n-\n-            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n-\n-            if (mappings == null) {\n-                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n-            }\n-            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n-                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n-            }\n-\n-            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n-                    .distinct().count();\n-            if (suggestedCount > 3) {\n-                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n-                        + \"and set suggested=false for the others, then retry the preview.\");\n-            }\n-\n-            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n-            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n-            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n-                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n-            if (allCompetencyIds.stream().anyMatch(id -> {\n-                CourseCompetency competency = competencyById.get(id);\n-                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n-            })) {\n-                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n-            }\n-\n-            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n-            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n-\n-            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n-                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n-                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n-            }).toList(), viewOnly != null && viewOnly);\n-\n-            exerciseMappingPreview.set(preview);\n-\n-            // Also write to Hazelcast so cross-node requests can retrieve the preview\n-            String sessionId = currentSessionId.get();\n-            if (sessionId != null) {\n-                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n-            }\n-\n-            exerciseMappingPreviewRejected.remove();\n-            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n-\n-        }\n-        catch (Exception e) {\n-            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n-            return error(\"Failed to generate preview: \" + e.getMessage());\n-        }\n+        return exerciseMappingPreviewService.previewExerciseCompetencyMapping(courseId, exerciseId, mappings, viewOnly);\n     }\n \n     /**\n@@ -458,12 +398,7 @@\n      * @return Formatted JSON success response\n      */\n     private String success(String message) {\n-        try {\n-            return objectMapper.writeValueAsString(Map.of(\"success\", true, \"message\", message));\n-        }\n-        catch (JacksonException e) {\n-            return \"{\\\"success\\\": true, \\\"message\\\": \\\"Operation completed\\\"}\";\n-        }\n+        return ExerciseMappingPreviewService.success(message);\n     }\n \n     /**\n@@ -473,12 +408,7 @@\n      * @return Formatted JSON error response\n      */\n     private String error(String message) {\n-        try {\n-            return objectMapper.writeValueAsString(Map.of(\"success\", false, \"error\", message));\n-        }\n-        catch (JacksonException e) {\n-            return \"{\\\"success\\\": false, \\\"error\\\": \\\"Operation failed\\\"}\";\n-        }\n+        return ExerciseMappingPreviewService.error(message);\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.atlas.service;\n\nimport java.util.List;\nimport java.util.Map;\nimport java.util.Optional;\nimport java.util.Set;\nimport java.util.stream.Collectors;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\n\nimport tools.jackson.core.JacksonException;\nimport tools.jackson.databind.json.JsonMapper;\n\nimport de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;\nimport de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;\nimport de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;\nimport de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;\nimport de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;\nimport de.tum.cit.aet.artemis.atlas.service.ExerciseMappingToolsService.ExerciseCompetencyMappingOperation;\nimport de.tum.cit.aet.artemis.core.util.JsonObjectMapper;\nimport de.tum.cit.aet.artemis.course.domain.Course;\nimport de.tum.cit.aet.artemis.course.repository.CourseRepository;\nimport de.tum.cit.aet.artemis.exercise.domain.Exercise;\nimport de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n\n/**\n * Builds exercise-to-competency mapping previews for the Exercise Mapper Agent tools.\n */\npublic class ExerciseMappingPreviewService {\n\n    private static final Logger log = LoggerFactory.getLogger(ExerciseMappingPreviewService.class);\n\n    private static final JsonMapper objectMapper = JsonObjectMapper.get();\n\n    private final ExerciseRepository exerciseRepository;\n\n    private final CourseCompetencyRepository courseCompetencyRepository;\n\n    private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;\n\n    private final CourseRepository courseRepository;\n\n    private final AtlasAgentSessionCacheService sessionCacheService;\n\n    public ExerciseMappingPreviewService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AtlasAgentSessionCacheService sessionCacheService) {\n        this.exerciseRepository = exerciseRepository;\n        this.courseCompetencyRepository = courseCompetencyRepository;\n        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n        this.courseRepository = courseRepository;\n        this.sessionCacheService = sessionCacheService;\n    }\n\n    /**\n     * Generates a preview of exercise-to-competency mappings before saving.\n     *\n     * @param courseId   The course ID\n     * @param exerciseId The exercise ID to map\n     * @param mappings   List of competency mappings (can include suggested mappings)\n     * @param viewOnly   If true, no action buttons shown (for display only)\n     * @return JSON string with preview data or error message\n     */\n    public String previewExerciseCompetencyMapping(Long courseId, Long exerciseId, List<ExerciseCompetencyMappingOperation> mappings, Boolean viewOnly) {\n\n        ExerciseMappingToolsService.exerciseMappingPreviewRejected.set(true);\n        try {\n            log.info(\"Generating exercise mapping preview for exercise {} in course {}\", exerciseId, courseId);\n\n            Optional<Course> courseOpt = courseRepository.findById(courseId);\n            if (courseOpt.isEmpty()) {\n                return error(\"Course not found with ID: \" + courseId);\n            }\n\n            Exercise exercise = loadAndValidateExercise(exerciseId, courseId);\n\n            if (mappings == null) {\n                return error(\"mappings is required. Provide the competency mappings list and retry the preview.\");\n            }\n            if (mappings.stream().anyMatch(mapping -> mapping == null || mapping.getCompetencyId() == null)) {\n                return error(\"Every mapping must include a competencyId. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n            }\n\n            long suggestedCount = mappings.stream().filter(mapping -> Boolean.TRUE.equals(mapping.getSuggested())).map(ExerciseCompetencyMappingOperation::getCompetencyId)\n                    .distinct().count();\n            if (suggestedCount > 3) {\n                return error(\"Suggest at most 3 competencies. Keep suggested=true only for the best learning-content matches \"\n                        + \"and set suggested=false for the others, then retry the preview.\");\n            }\n\n            // Validate every requested competency against the course in one bulk lookup before publishing a preview.\n            List<Long> allCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).toList();\n            Map<Long, CourseCompetency> competencyById = courseCompetencyRepository.findAllById(allCompetencyIds).stream()\n                    .collect(Collectors.toMap(CourseCompetency::getId, competency -> competency));\n            if (allCompetencyIds.stream().anyMatch(id -> {\n                CourseCompetency competency = competencyById.get(id);\n                return competency == null || competency.getCourse() == null || !courseId.equals(competency.getCourse().getId());\n            })) {\n                return error(\"Every competency must exist in the specified course. Call getCourseCompetencies and retry the preview with valid competency IDs.\");\n            }\n\n            List<CompetencyExerciseLink> existingLinks = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(exerciseId);\n            Set<Long> existingCompetencyIds = existingLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());\n\n            ExerciseCompetencyMappingDTO preview = new ExerciseCompetencyMappingDTO(exercise.getId(), exercise.getTitle(), mappings.stream().map(op -> {\n                return new ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO(op.getCompetencyId(), competencyById.get(op.getCompetencyId()).getTitle(), op.getWeight(),\n                        existingCompetencyIds.contains(op.getCompetencyId()), Boolean.TRUE.equals(op.getSuggested()));\n            }).toList(), viewOnly != null && viewOnly);\n\n            ExerciseMappingToolsService.exerciseMappingPreview.set(preview);\n\n            // Also write to Hazelcast so cross-node requests can retrieve the preview\n            String sessionId = ExerciseMappingToolsService.currentSessionId.get();\n            if (sessionId != null) {\n                sessionCacheService.cacheExerciseMappingPreview(sessionId, preview);\n            }\n\n            ExerciseMappingToolsService.exerciseMappingPreviewRejected.remove();\n            return success(\"Preview generated successfully for exercise-to-competency mapping.\");\n\n        }\n        catch (Exception e) {\n            log.error(\"Error generating preview for exercise {}\", exerciseId, e);\n            return error(\"Failed to generate preview: \" + e.getMessage());\n        }\n    }\n\n    private Exercise loadAndValidateExercise(Long exerciseId, Long courseId) {\n        Exercise exercise = exerciseRepository.findWithCompetenciesById(exerciseId).orElseThrow(() -> new IllegalArgumentException(\"Exercise not found with ID: \" + exerciseId));\n\n        if (!courseId.equals(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId())) {\n            throw new IllegalArgumentException(\"Exercise \" + exerciseId + \" does not belong to course \" + courseId);\n        }\n\n        return exercise;\n    }\n\n    static String success(String message) {\n        try {\n            return objectMapper.writeValueAsString(Map.of(\"success\", true, \"message\", message));\n        }\n        catch (JacksonException e) {\n            return \"{\\\"success\\\": true, \\\"message\\\": \\\"Operation completed\\\"}\";\n        }\n    }\n\n    static String error(String message) {\n        try {\n            return objectMapper.writeValueAsString(Map.of(\"success\", false, \"error\", message));\n        }\n        catch (JacksonException e) {\n            return \"{\\\"success\\\": false, \\\"error\\\": \\\"Operation failed\\\"}\";\n        }\n    }\n}"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "previewExerciseCompetencyMapping",
+     "new_source": "public String previewExerciseCompetencyMapping(@ToolParam(description = \"The ID of the course\") Long courseId,\n            @ToolParam(description = \"The ID of the exercise to map\") Long exerciseId,\n            @ToolParam(description = \"List of competency mappings with competencyId, weight (0.25/0.5/1.0) and suggested.\") List<ExerciseCompetencyMappingOperation> mappings,\n            @ToolParam(description = \"If true, display only (no action buttons)\") Boolean viewOnly) {\n        return exerciseMappingPreviewService.previewExerciseCompetencyMapping(courseId, exerciseId, mappings, viewOnly);\n    }",
+     "op": "replace_method",
+     "start_line": 230
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "currentSessionId",
+     "new_source": "static final ThreadLocal<String> currentSessionId = ThreadLocal.withInitial(() -> null);",
+     "op": "replace_method",
+     "start_line": 104
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "exerciseMappingPreview",
+     "new_source": "static final ThreadLocal<ExerciseCompetencyMappingDTO> exerciseMappingPreview = new ThreadLocal<>();",
+     "op": "replace_method",
+     "start_line": 110
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "exerciseMappingPreviewRejected",
+     "new_source": "static final ThreadLocal<Boolean> exerciseMappingPreviewRejected = new ThreadLocal<>();",
+     "op": "replace_method",
+     "start_line": 113
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "sessionCacheService",
+     "new_source": "private final ExerciseMappingPreviewService exerciseMappingPreviewService;",
+     "op": "replace_method",
+     "start_line": 167
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "ExerciseMappingToolsService",
+     "new_source": "public ExerciseMappingToolsService(ExerciseRepository exerciseRepository, CourseCompetencyRepository courseCompetencyRepository,\n            CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,\n            UserRepository userRepository, AtlasAgentSessionCacheService sessionCacheService) {\n        this.exerciseRepository = exerciseRepository;\n        this.courseCompetencyRepository = courseCompetencyRepository;\n        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;\n        this.courseRepository = courseRepository;\n        this.authorizationCheckService = authorizationCheckService;\n        this.userRepository = userRepository;\n        this.exerciseMappingPreviewService = new ExerciseMappingPreviewService(exerciseRepository, courseCompetencyRepository, competencyExerciseLinkRepository,\n                courseRepository, sessionCacheService);\n    }",
+     "op": "replace_method",
+     "start_line": 171
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "success",
+     "new_source": "private String success(String message) {\n        return ExerciseMappingPreviewService.success(message);\n    }",
+     "op": "replace_method",
+     "start_line": 460
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "method": "error",
+     "new_source": "private String error(String message) {\n        return ExerciseMappingPreviewService.error(message);\n    }",
+     "op": "replace_method",
+     "start_line": 475
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+     "imports": [
+      "java.util.Set"
+     ],
+     "op": "remove_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 164,
+      "edits": 10,
+      "files": [
+       {
+        "added": 155,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 9,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+        "removed": 79,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 79
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "10 edit(s) applied to 2 file(s) (+164 / -79 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/*",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 243,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "strategy": "extract_class"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 243 changed lines, all inside the finding's allowed files (1 allowed, caps 12 files / 4 new / 1500 lines for extract_class)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "god_class"
+      ],
+      "lead": [
+       "god_class",
+       "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java"
+      ],
+      "measured": {
+       "after": 35,
+       "before": 48,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the god_class: WMC 48 -> 35, and no new god_class appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 19,
+        "before": 0,
+        "headroom": 28,
+        "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse; ExerciseMappingPreviewService.java WMC 0 -> 19 (headroom 28 to 47)."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 35,
+       "calls_removed": 35,
+       "ccn_after": 54,
+       "ccn_before": 48,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 15,
+       "literals_removed": 15,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 15/15 removed string literals and 35/35 removed call names reappear; complexity 48 -> 54 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 812,
+       "errors_before": 804,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 11,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 12,
+         "message": "The import org.slf4j cannot be resolved",
+         "reason": "library import org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 53,
+         "message": "LoggerFactory cannot be resolved",
+         "reason": "LoggerFactory is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+         "line": 341,
+         "message": "Logger cannot be resolved to a type",
+         "reason": "Logger is imported from library org.slf4j (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 25,
+         "message": "The import tools cannot be resolved",
+         "reason": "library import tools (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 26,
+         "message": "The import tools cannot be resolved",
+         "reason": "library import tools (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 87,
+         "message": "The method get() from the type JsonObjectMapper refers to the missing type JsonMapper",
+         "reason": "JsonMapper is a library type (no jars on the class path)"
+        },
+        {
+         "file": "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java",
+         "line": 540,
+         "message": "JsonMapper cannot be resolved to a type",
+         "reason": "JsonMapper is imported from library tools.jackson.databind.json (no jars on the class path)"
+        }
+       ],
+       "excused_count": 8,
+       "jdt_seconds": {
+        "after": 0.59,
+        "before": 1.22
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 1.9,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 9
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 9 unit(s) before and after: 0 new errors (804 before, 812 after, excused 8); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 6.8,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 7 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsServiceTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed)."
+    }
+   ],
+   "moved": [
+    {
+     "from": "ExerciseMappingToolsService.previewExerciseCompetencyMapping",
+     "to": "ExerciseMappingPreviewService.previewExerciseCompetencyMapping"
+    }
+   ],
+   "n": 2,
+   "prompt_sha": "683a83b74a1dbdab",
+   "source": "llm",
+   "summary": "Extract previewExerciseCompetencyMapping into a plain helper class ExerciseMappingPreviewService. The old service keeps its public constructor and creates the helper itself, and its success/error helpers delegate to the new class.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 19210,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 6415,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.10257
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 33094,
+  "tokens_out": 12301,
+  "usd": 0.189198
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+  "id": "file:3015caab",
+  "kind": "god_class",
+  "position": 9,
+  "title": "ExerciseMappingToolsService.java: god class, hidden coupling"
+ },
+ "fix": "extract_class",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 35,
+  "before": 48,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "god_class"
+  ],
+  "metric": "wmc",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 155,
+    "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingPreviewService.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 9,
+    "path": "src/main/java/de/tum/cit/aet/artemis/atlas/service/ExerciseMappingToolsService.java",
+    "removed": 79,
+    "status": "modified"
+   }
+  ],
+  "sha256": "fed93ece9dd28bc9a6a80bc539cd7e4abae3a0217ecbdeff252a18dd121041e1"
+ },
+ "predicted": null,
+ "proof_hash": "e521cca75269587b",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.067,
+   "G2": 0.001,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 1.935,
+   "G6": 0.018,
+   "G7": 0.013,
+   "G8": 6.783,
+   "reanalyze": 1.293
+  },
+  "seconds": 79.378
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (1 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

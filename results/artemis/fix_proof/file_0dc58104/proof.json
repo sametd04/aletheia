@@ -1,0 +1,758 @@
+{
+ "accepted_attempt": 2,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java\n@@ -0,0 +1,18 @@\n+package de.tum.cit.aet.artemis.exercise.service;\n+\n+import java.util.List;\n+\n+import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n+import de.tum.cit.aet.artemis.exercise.domain.Team;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+\n+/**\n+ * Result of updating a team.\n+ *\n+ * @param exercise         the exercise of the team\n+ * @param existingTeamCopy copy of the team before the update\n+ * @param savedTeam        the team after the update\n+ * @param participations   the participations of the saved team\n+ */\n+public record TeamUpdateResult(Exercise exercise, Team existingTeamCopy, Team savedTeam, List<StudentParticipation> participations) {\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java b/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n@@ -3,11 +3,14 @@\n import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n \n import java.util.ArrayList;\n+import java.util.Collection;\n import java.util.HashSet;\n import java.util.List;\n import java.util.Map;\n import java.util.Objects;\n+import java.util.Optional;\n import java.util.Set;\n+import java.util.function.BiFunction;\n import java.util.function.Function;\n import java.util.stream.Collectors;\n \n@@ -19,16 +22,23 @@\n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.repository.UserRepository;\n import de.tum.cit.aet.artemis.core.domain.CourseRole;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\n import de.tum.cit.aet.artemis.course.domain.Course;\n import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n import de.tum.cit.aet.artemis.exercise.domain.Team;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;\n+import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;\n import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;\n import de.tum.cit.aet.artemis.exercise.exception.StudentsAppearMultipleTimesException;\n import de.tum.cit.aet.artemis.exercise.exception.StudentsNotFoundException;\n+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;\n import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;\n+import de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult;\n import de.tum.cit.aet.artemis.exercise.web.TeamResource;\n \n @Profile(PROFILE_CORE)\n@@ -42,10 +52,20 @@\n \n     private final ParticipationDeletionService participationDeletionService;\n \n-    public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService) {\n+    private final ExerciseRepository exerciseRepository;\n+\n+    private final AuthorizationCheckService authCheckService;\n+\n+    private final StudentParticipationRepository studentParticipationRepository;\n+\n+    public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService, ExerciseRepository exerciseRepository,\n+            AuthorizationCheckService authCheckService, StudentParticipationRepository studentParticipationRepository) {\n         this.teamRepository = teamRepository;\n         this.userRepository = userRepository;\n         this.participationDeletionService = participationDeletionService;\n+        this.exerciseRepository = exerciseRepository;\n+        this.authCheckService = authCheckService;\n+        this.studentParticipationRepository = studentParticipationRepository;\n     }\n \n     /**\n@@ -279,4 +299,102 @@\n             case CREATE_ONLY -> new CreateOnlyStrategy(teamRepository);\n         };\n     }\n+\n+    /**\n+     * Updates a team of an exercise.\n+     *\n+     * @param dto                  the team input\n+     * @param exerciseId           the id of the exercise\n+     * @param teamId               the id of the team\n+     * @param ownerResolver        resolves a newly chosen owner within a course\n+     * @param studentsResolver     resolves newly added students within a course\n+     * @return the update result or empty if the team does not exist\n+     */\n+    public Optional<TeamUpdateResult> updateTeam(TeamInputDTO dto, long exerciseId, long teamId, BiFunction<Course, Long, User> ownerResolver,\n+            BiFunction<Course, Set<Long>, Collection<User>> studentsResolver) {\n+        if (dto.id() == null) {\n+            throw new BadRequestAlertException(\"Invalid id\", TeamResource.ENTITY_NAME, \"idNull\");\n+        }\n+        if (!dto.id().equals(teamId)) {\n+            throw new BadRequestAlertException(\"The team has an incorrect id.\", TeamResource.ENTITY_NAME, \"wrongId\");\n+        }\n+        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n+        if (optionalExistingTeam.isEmpty()) {\n+            return Optional.empty();\n+        }\n+        Team existingTeam = optionalExistingTeam.get();\n+        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n+            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", TeamResource.ENTITY_NAME, \"wrongExerciseId\");\n+        }\n+        if (!dto.shortName().equals(existingTeam.getShortName())) {\n+            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", TeamResource.ENTITY_NAME,\n+                    \"shortNameChangeNotAllowed\");\n+        }\n+\n+        // Prepare auth checks\n+        User user = userRepository.getUserWithAuthorities();\n+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n+        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n+        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n+                && authCheckService.isOwnerOfTeam(existingTeam, user);\n+\n+        // User must be (1) at least instructor or (2) TA but the owner of the team\n+        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n+        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n+        User existingOwner = existingTeam.getOwner();\n+        User newOwner;\n+        if (dto.ownerId() == null) {\n+            newOwner = null;\n+        }\n+        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n+            newOwner = existingOwner;\n+        }\n+        else {\n+            newOwner = ownerResolver.apply(course, dto.ownerId());\n+        }\n+\n+        // The team owner can only be changed by instructors\n+        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n+        if (!isAtLeastInstructor && ownerWasChanged) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        // Create a copy of existing team for websocket notification (before modifications)\n+        Team existingTeamCopy = new Team(existingTeam);\n+        existingTeamCopy.setId(existingTeam.getId());\n+\n+        // Update only the fields that should be changed from client data on the existing managed entity\n+        existingTeam.setName(stripIllegalCharacters(dto.name()));\n+        existingTeam.setImage(dto.image());\n+\n+        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n+        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n+        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n+        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n+        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n+        students.addAll(studentsResolver.apply(course, addedStudentIds));\n+        existingTeam.setStudents(students);\n+        existingTeam.setOwner(newOwner);\n+\n+        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n+        Team savedTeam = teamRepository.save(exercise, existingTeam);\n+\n+        // Propagate team owner change to other instances of this team in the course\n+        if (ownerWasChanged) {\n+            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n+            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n+            teamRepository.saveAll(teamInstances);\n+        }\n+\n+        savedTeam.filterSensitiveInformation();\n+        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n+        List<StudentParticipation> participationsOfSavedTeam = studentParticipationRepository\n+                .findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n+        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n+        return Optional.of(new TeamUpdateResult(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam));\n+    }\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java b/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n@@ -72,6 +72,7 @@\n import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;\n import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;\n import de.tum.cit.aet.artemis.exercise.service.SubmissionService;\n+import de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult;\n import de.tum.cit.aet.artemis.exercise.service.team.TeamService;\n \n /**\n@@ -237,89 +238,15 @@\n     @EnforceAtLeastTutorInExercise\n     public ResponseEntity<TeamResponseDTO> updateTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId, @PathVariable long teamId) {\n         log.debug(\"REST request to update Team : {}\", dto);\n-        if (dto.id() == null) {\n-            throw new BadRequestAlertException(\"Invalid id\", ENTITY_NAME, \"idNull\");\n-        }\n-        if (!dto.id().equals(teamId)) {\n-            throw new BadRequestAlertException(\"The team has an incorrect id.\", ENTITY_NAME, \"wrongId\");\n-        }\n-        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n-        if (optionalExistingTeam.isEmpty()) {\n+        Optional<TeamUpdateResult> result = teamService.updateTeam(dto, exerciseId, teamId, (course, ownerId) -> findTeamOwnerElseThrow(course, ownerId),\n+                (course, studentIds) -> findCourseUsersByIdElseThrow(course, STUDENT_ROLES, studentIds, \"studentNotInCourse\"));\n+        if (result.isEmpty()) {\n             return ResponseEntity.notFound().build();\n         }\n-        Team existingTeam = optionalExistingTeam.get();\n-        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n-            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", ENTITY_NAME, \"wrongExerciseId\");\n-        }\n-        if (!dto.shortName().equals(existingTeam.getShortName())) {\n-            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", ENTITY_NAME, \"shortNameChangeNotAllowed\");\n-        }\n-\n-        // Prepare auth checks\n-        User user = userRepository.getUserWithAuthorities();\n-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n-        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n-        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n-                && authCheckService.isOwnerOfTeam(existingTeam, user);\n-\n-        // User must be (1) at least instructor or (2) TA but the owner of the team\n-        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n-        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n-        User existingOwner = existingTeam.getOwner();\n-        User newOwner;\n-        if (dto.ownerId() == null) {\n-            newOwner = null;\n-        }\n-        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n-            newOwner = existingOwner;\n-        }\n-        else {\n-            newOwner = findTeamOwnerElseThrow(course, dto.ownerId());\n-        }\n-\n-        // The team owner can only be changed by instructors\n-        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n-        if (!isAtLeastInstructor && ownerWasChanged) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        // Create a copy of existing team for websocket notification (before modifications)\n-        Team existingTeamCopy = new Team(existingTeam);\n-        existingTeamCopy.setId(existingTeam.getId());\n-\n-        // Update only the fields that should be changed from client data on the existing managed entity\n-        existingTeam.setName(stripIllegalCharacters(dto.name()));\n-        existingTeam.setImage(dto.image());\n-\n-        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n-        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n-        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n-        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n-        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n-        students.addAll(findCourseUsersByIdElseThrow(course, STUDENT_ROLES, addedStudentIds, \"studentNotInCourse\"));\n-        existingTeam.setStudents(students);\n-        existingTeam.setOwner(newOwner);\n-\n-        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n-        Team savedTeam = teamRepository.save(exercise, existingTeam);\n-\n-        // Propagate team owner change to other instances of this team in the course\n-        if (ownerWasChanged) {\n-            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n-            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n-            teamRepository.saveAll(teamInstances);\n-        }\n-\n-        savedTeam.filterSensitiveInformation();\n-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n-        var participationsOfSavedTeam = studentParticipationRepository.findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n-        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n-        teamWebsocketService.sendTeamAssignmentUpdate(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam);\n-        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString())).body(TeamResponseDTO.of(savedTeam));\n+        TeamUpdateResult updated = result.get();\n+        teamWebsocketService.sendTeamAssignmentUpdate(updated.exercise(), updated.existingTeamCopy(), updated.savedTeam(), updated.participations());\n+        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))\n+                .body(TeamResponseDTO.of(updated.savedTeam()));\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.exercise.service;\n\nimport java.util.List;\n\nimport de.tum.cit.aet.artemis.exercise.domain.Exercise;\nimport de.tum.cit.aet.artemis.exercise.domain.Team;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n\n/**\n * Result of updating a team.\n *\n * @param exercise         the exercise of the team\n * @param existingTeamCopy copy of the team before the update\n * @param savedTeam        the team after the update\n * @param participations   the participations of the saved team\n */\npublic record TeamUpdateResult(Exercise exercise, Team existingTeamCopy, Team savedTeam, List<StudentParticipation> participations) {\n}\n"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "method": "TeamService",
+     "new_source": "public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService, ExerciseRepository exerciseRepository,\n            AuthorizationCheckService authCheckService, StudentParticipationRepository studentParticipationRepository) {\n        this.teamRepository = teamRepository;\n        this.userRepository = userRepository;\n        this.participationDeletionService = participationDeletionService;\n        this.exerciseRepository = exerciseRepository;\n        this.authCheckService = authCheckService;\n        this.studentParticipationRepository = studentParticipationRepository;\n    }",
+     "op": "replace_method",
+     "start_line": 45
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "op": "add_members",
+     "position": "fields",
+     "source": "private final ExerciseRepository exerciseRepository;\n\n    private final AuthorizationCheckService authCheckService;\n\n    private final StudentParticipationRepository studentParticipationRepository;"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "op": "add_members",
+     "position": "methods",
+     "source": "/**\n     * Updates a team of an exercise.\n     *\n     * @param dto                  the team input\n     * @param exerciseId           the id of the exercise\n     * @param teamId               the id of the team\n     * @param ownerResolver        resolves a newly chosen owner within a course\n     * @param studentsResolver     resolves newly added students within a course\n     * @return the update result or empty if the team does not exist\n     */\n    public Optional<TeamUpdateResult> updateTeam(TeamInputDTO dto, long exerciseId, long teamId, BiFunction<Course, Long, User> ownerResolver,\n            BiFunction<Course, Set<Long>, Collection<User>> studentsResolver) {\n        if (dto.id() == null) {\n            throw new BadRequestAlertException(\"Invalid id\", TeamResource.ENTITY_NAME, \"idNull\");\n        }\n        if (!dto.id().equals(teamId)) {\n            throw new BadRequestAlertException(\"The team has an incorrect id.\", TeamResource.ENTITY_NAME, \"wrongId\");\n        }\n        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n        if (optionalExistingTeam.isEmpty()) {\n            return Optional.empty();\n        }\n        Team existingTeam = optionalExistingTeam.get();\n        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", TeamResource.ENTITY_NAME, \"wrongExerciseId\");\n        }\n        if (!dto.shortName().equals(existingTeam.getShortName())) {\n            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", TeamResource.ENTITY_NAME,\n                    \"shortNameChangeNotAllowed\");\n        }\n\n        // Prepare auth checks\n        User user = userRepository.getUserWithAuthorities();\n        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n                && authCheckService.isOwnerOfTeam(existingTeam, user);\n\n        // User must be (1) at least instructor or (2) TA but the owner of the team\n        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n            throw new AccessForbiddenException();\n        }\n\n        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n        User existingOwner = existingTeam.getOwner();\n        User newOwner;\n        if (dto.ownerId() == null) {\n            newOwner = null;\n        }\n        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n            newOwner = existingOwner;\n        }\n        else {\n            newOwner = ownerResolver.apply(course, dto.ownerId());\n        }\n\n        // The team owner can only be changed by instructors\n        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n        if (!isAtLeastInstructor && ownerWasChanged) {\n            throw new AccessForbiddenException();\n        }\n\n        // Create a copy of existing team for websocket notification (before modifications)\n        Team existingTeamCopy = new Team(existingTeam);\n        existingTeamCopy.setId(existingTeam.getId());\n\n        // Update only the fields that should be changed from client data on the existing managed entity\n        existingTeam.setName(stripIllegalCharacters(dto.name()));\n        existingTeam.setImage(dto.image());\n\n        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n        students.addAll(studentsResolver.apply(course, addedStudentIds));\n        existingTeam.setStudents(students);\n        existingTeam.setOwner(newOwner);\n\n        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n        Team savedTeam = teamRepository.save(exercise, existingTeam);\n\n        // Propagate team owner change to other instances of this team in the course\n        if (ownerWasChanged) {\n            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n            teamRepository.saveAll(teamInstances);\n        }\n\n        savedTeam.filterSensitiveInformation();\n        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n        List<StudentParticipation> participationsOfSavedTeam = studentParticipationRepository\n                .findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n        return Optional.of(new TeamUpdateResult(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam));\n    }"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "imports": [
+      "java.util.Collection",
+      "java.util.Optional",
+      "java.util.function.BiFunction",
+      "de.tum.cit.aet.artemis.core.exception.AccessForbiddenException",
+      "de.tum.cit.aet.artemis.core.service.AuthorizationCheckService",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO",
+      "de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository",
+      "de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository",
+      "de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+     "method": "updateTeam",
+     "new_source": "public ResponseEntity<TeamResponseDTO> updateTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId, @PathVariable long teamId) {\n        log.debug(\"REST request to update Team : {}\", dto);\n        Optional<TeamUpdateResult> result = teamService.updateTeam(dto, exerciseId, teamId, (course, ownerId) -> findTeamOwnerElseThrow(course, ownerId),\n                (course, studentIds) -> findCourseUsersByIdElseThrow(course, STUDENT_ROLES, studentIds, \"studentNotInCourse\"));\n        if (result.isEmpty()) {\n            return ResponseEntity.notFound().build();\n        }\n        TeamUpdateResult updated = result.get();\n        teamWebsocketService.sendTeamAssignmentUpdate(updated.exercise(), updated.existingTeamCopy(), updated.savedTeam(), updated.participations());\n        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))\n                .body(TeamResponseDTO.of(updated.savedTeam()));\n    }",
+     "op": "replace_method",
+     "start_line": 238
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G5",
+   "gates": [
+    {
+     "evidence": {
+      "added": 145,
+      "edits": 7,
+      "files": [
+       {
+        "added": 18,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 119,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 8,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+        "removed": 81,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 82
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "7 edit(s) applied to 3 file(s) (+145 / -82 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/ParticipationDeletionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/SubmissionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/*",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 227,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 227 changed lines, all inside the finding's allowed files (5 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "promiscuous_controller"
+      ],
+      "detectors_cleared": [
+       "brain_controller",
+       "god_class"
+      ],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "measured": {
+       "after": 44,
+       "bar": 46.5,
+       "before": 57,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 42,
+       "bar": 46.5,
+       "before": 57,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the brain_controller: WMC 57 -> 44 (bar 46.5), and no new brain_controller appears; the card keeps promiscuous_controller, modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 40,
+        "before": 25,
+        "headroom": 7,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse; TeamService.java WMC 25 -> 40 (headroom 7 to 47)."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 52,
+       "calls_removed": 52,
+       "ccn_after": 84,
+       "ccn_before": 82,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 9,
+       "literals_removed": 9,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 9/9 removed string literals and 52/52 removed call names reappear; complexity 82 -> 84 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 11,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 11,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+        "security": 11
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "11 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 11 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 163,
+       "errors_before": 162,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 0.7,
+        "before": 1.62
+       },
+       "new_error_count": 1,
+       "reason": "",
+       "seconds": 2.4,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 6
+      },
+      "new_errors": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+        "line": 371,
+        "message": "The method stripIllegalCharacters(String) is undefined for the type TeamService"
+       }
+      ],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "failed",
+     "summary": "JDT: 1 new compile error(s), first TeamService.java:371 The method stripIllegalCharacters(String) is undefined for the type TeamService."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G5"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G5."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "TeamResource.updateTeam",
+     "to": "TeamService.updateTeam"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "012b0349b8f90597",
+   "source": "llm",
+   "summary": "Move the body of updateTeam into TeamService.updateTeam, which returns a TeamUpdateResult. The controller keeps the log line, the 404, the websocket notification and the HTTP response, and passes its owner and student lookup helpers to the service as functions.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 17456,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5817,
+    "schema_errors": [],
+    "usd": 0.093082
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java\n@@ -0,0 +1,18 @@\n+package de.tum.cit.aet.artemis.exercise.service;\n+\n+import java.util.List;\n+\n+import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n+import de.tum.cit.aet.artemis.exercise.domain.Team;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+\n+/**\n+ * Result of updating a team.\n+ *\n+ * @param exercise         the exercise of the team\n+ * @param existingTeamCopy copy of the team before the update\n+ * @param savedTeam        the team after the update\n+ * @param participations   the participations of the saved team\n+ */\n+public record TeamUpdateResult(Exercise exercise, Team existingTeamCopy, Team savedTeam, List<StudentParticipation> participations) {\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java b/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n--- a/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java\n@@ -1,13 +1,17 @@\n package de.tum.cit.aet.artemis.exercise.service.team;\n \n import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;\n+import static de.tum.cit.aet.artemis.core.util.StringUtil.stripIllegalCharacters;\n \n import java.util.ArrayList;\n+import java.util.Collection;\n import java.util.HashSet;\n import java.util.List;\n import java.util.Map;\n import java.util.Objects;\n+import java.util.Optional;\n import java.util.Set;\n+import java.util.function.BiFunction;\n import java.util.function.Function;\n import java.util.stream.Collectors;\n \n@@ -19,16 +23,23 @@\n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.repository.UserRepository;\n import de.tum.cit.aet.artemis.core.domain.CourseRole;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\n import de.tum.cit.aet.artemis.course.domain.Course;\n import de.tum.cit.aet.artemis.exercise.domain.Exercise;\n import de.tum.cit.aet.artemis.exercise.domain.Team;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;\n+import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;\n import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;\n import de.tum.cit.aet.artemis.exercise.exception.StudentsAppearMultipleTimesException;\n import de.tum.cit.aet.artemis.exercise.exception.StudentsNotFoundException;\n+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;\n import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;\n+import de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult;\n import de.tum.cit.aet.artemis.exercise.web.TeamResource;\n \n @Profile(PROFILE_CORE)\n@@ -42,10 +53,20 @@\n \n     private final ParticipationDeletionService participationDeletionService;\n \n-    public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService) {\n+    private final ExerciseRepository exerciseRepository;\n+\n+    private final AuthorizationCheckService authCheckService;\n+\n+    private final StudentParticipationRepository studentParticipationRepository;\n+\n+    public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService, ExerciseRepository exerciseRepository,\n+            AuthorizationCheckService authCheckService, StudentParticipationRepository studentParticipationRepository) {\n         this.teamRepository = teamRepository;\n         this.userRepository = userRepository;\n         this.participationDeletionService = participationDeletionService;\n+        this.exerciseRepository = exerciseRepository;\n+        this.authCheckService = authCheckService;\n+        this.studentParticipationRepository = studentParticipationRepository;\n     }\n \n     /**\n@@ -279,4 +300,102 @@\n             case CREATE_ONLY -> new CreateOnlyStrategy(teamRepository);\n         };\n     }\n+\n+    /**\n+     * Updates a team of an exercise.\n+     *\n+     * @param dto                  the team input\n+     * @param exerciseId           the id of the exercise\n+     * @param teamId               the id of the team\n+     * @param ownerResolver        resolves a newly chosen owner within a course\n+     * @param studentsResolver     resolves newly added students within a course\n+     * @return the update result or empty if the team does not exist\n+     */\n+    public Optional<TeamUpdateResult> updateTeam(TeamInputDTO dto, long exerciseId, long teamId, BiFunction<Course, Long, User> ownerResolver,\n+            BiFunction<Course, Set<Long>, Collection<User>> studentsResolver) {\n+        if (dto.id() == null) {\n+            throw new BadRequestAlertException(\"Invalid id\", TeamResource.ENTITY_NAME, \"idNull\");\n+        }\n+        if (!dto.id().equals(teamId)) {\n+            throw new BadRequestAlertException(\"The team has an incorrect id.\", TeamResource.ENTITY_NAME, \"wrongId\");\n+        }\n+        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n+        if (optionalExistingTeam.isEmpty()) {\n+            return Optional.empty();\n+        }\n+        Team existingTeam = optionalExistingTeam.get();\n+        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n+            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", TeamResource.ENTITY_NAME, \"wrongExerciseId\");\n+        }\n+        if (!dto.shortName().equals(existingTeam.getShortName())) {\n+            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", TeamResource.ENTITY_NAME,\n+                    \"shortNameChangeNotAllowed\");\n+        }\n+\n+        // Prepare auth checks\n+        User user = userRepository.getUserWithAuthorities();\n+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n+        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n+        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n+                && authCheckService.isOwnerOfTeam(existingTeam, user);\n+\n+        // User must be (1) at least instructor or (2) TA but the owner of the team\n+        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n+        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n+        User existingOwner = existingTeam.getOwner();\n+        User newOwner;\n+        if (dto.ownerId() == null) {\n+            newOwner = null;\n+        }\n+        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n+            newOwner = existingOwner;\n+        }\n+        else {\n+            newOwner = ownerResolver.apply(course, dto.ownerId());\n+        }\n+\n+        // The team owner can only be changed by instructors\n+        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n+        if (!isAtLeastInstructor && ownerWasChanged) {\n+            throw new AccessForbiddenException();\n+        }\n+\n+        // Create a copy of existing team for websocket notification (before modifications)\n+        Team existingTeamCopy = new Team(existingTeam);\n+        existingTeamCopy.setId(existingTeam.getId());\n+\n+        // Update only the fields that should be changed from client data on the existing managed entity\n+        existingTeam.setName(stripIllegalCharacters(dto.name()));\n+        existingTeam.setImage(dto.image());\n+\n+        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n+        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n+        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n+        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n+        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n+        students.addAll(studentsResolver.apply(course, addedStudentIds));\n+        existingTeam.setStudents(students);\n+        existingTeam.setOwner(newOwner);\n+\n+        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n+        Team savedTeam = teamRepository.save(exercise, existingTeam);\n+\n+        // Propagate team owner change to other instances of this team in the course\n+        if (ownerWasChanged) {\n+            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n+            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n+            teamRepository.saveAll(teamInstances);\n+        }\n+\n+        savedTeam.filterSensitiveInformation();\n+        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n+        List<StudentParticipation> participationsOfSavedTeam = studentParticipationRepository\n+                .findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n+        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n+        return Optional.of(new TeamUpdateResult(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam));\n+    }\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java b/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java\n@@ -72,6 +72,7 @@\n import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;\n import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;\n import de.tum.cit.aet.artemis.exercise.service.SubmissionService;\n+import de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult;\n import de.tum.cit.aet.artemis.exercise.service.team.TeamService;\n \n /**\n@@ -237,89 +238,15 @@\n     @EnforceAtLeastTutorInExercise\n     public ResponseEntity<TeamResponseDTO> updateTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId, @PathVariable long teamId) {\n         log.debug(\"REST request to update Team : {}\", dto);\n-        if (dto.id() == null) {\n-            throw new BadRequestAlertException(\"Invalid id\", ENTITY_NAME, \"idNull\");\n-        }\n-        if (!dto.id().equals(teamId)) {\n-            throw new BadRequestAlertException(\"The team has an incorrect id.\", ENTITY_NAME, \"wrongId\");\n-        }\n-        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n-        if (optionalExistingTeam.isEmpty()) {\n+        Optional<TeamUpdateResult> result = teamService.updateTeam(dto, exerciseId, teamId, (course, ownerId) -> findTeamOwnerElseThrow(course, ownerId),\n+                (course, studentIds) -> findCourseUsersByIdElseThrow(course, STUDENT_ROLES, studentIds, \"studentNotInCourse\"));\n+        if (result.isEmpty()) {\n             return ResponseEntity.notFound().build();\n         }\n-        Team existingTeam = optionalExistingTeam.get();\n-        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n-            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", ENTITY_NAME, \"wrongExerciseId\");\n-        }\n-        if (!dto.shortName().equals(existingTeam.getShortName())) {\n-            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", ENTITY_NAME, \"shortNameChangeNotAllowed\");\n-        }\n-\n-        // Prepare auth checks\n-        User user = userRepository.getUserWithAuthorities();\n-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n-        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n-        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n-                && authCheckService.isOwnerOfTeam(existingTeam, user);\n-\n-        // User must be (1) at least instructor or (2) TA but the owner of the team\n-        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n-        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n-        User existingOwner = existingTeam.getOwner();\n-        User newOwner;\n-        if (dto.ownerId() == null) {\n-            newOwner = null;\n-        }\n-        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n-            newOwner = existingOwner;\n-        }\n-        else {\n-            newOwner = findTeamOwnerElseThrow(course, dto.ownerId());\n-        }\n-\n-        // The team owner can only be changed by instructors\n-        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n-        if (!isAtLeastInstructor && ownerWasChanged) {\n-            throw new AccessForbiddenException();\n-        }\n-\n-        // Create a copy of existing team for websocket notification (before modifications)\n-        Team existingTeamCopy = new Team(existingTeam);\n-        existingTeamCopy.setId(existingTeam.getId());\n-\n-        // Update only the fields that should be changed from client data on the existing managed entity\n-        existingTeam.setName(stripIllegalCharacters(dto.name()));\n-        existingTeam.setImage(dto.image());\n-\n-        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n-        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n-        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n-        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n-        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n-        students.addAll(findCourseUsersByIdElseThrow(course, STUDENT_ROLES, addedStudentIds, \"studentNotInCourse\"));\n-        existingTeam.setStudents(students);\n-        existingTeam.setOwner(newOwner);\n-\n-        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n-        Team savedTeam = teamRepository.save(exercise, existingTeam);\n-\n-        // Propagate team owner change to other instances of this team in the course\n-        if (ownerWasChanged) {\n-            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n-            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n-            teamRepository.saveAll(teamInstances);\n-        }\n-\n-        savedTeam.filterSensitiveInformation();\n-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n-        var participationsOfSavedTeam = studentParticipationRepository.findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n-        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n-        teamWebsocketService.sendTeamAssignmentUpdate(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam);\n-        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString())).body(TeamResponseDTO.of(savedTeam));\n+        TeamUpdateResult updated = result.get();\n+        teamWebsocketService.sendTeamAssignmentUpdate(updated.exercise(), updated.existingTeamCopy(), updated.savedTeam(), updated.participations());\n+        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))\n+                .body(TeamResponseDTO.of(updated.savedTeam()));\n     }\n \n     /**\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.exercise.service;\n\nimport java.util.List;\n\nimport de.tum.cit.aet.artemis.exercise.domain.Exercise;\nimport de.tum.cit.aet.artemis.exercise.domain.Team;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n\n/**\n * Result of updating a team.\n *\n * @param exercise         the exercise of the team\n * @param existingTeamCopy copy of the team before the update\n * @param savedTeam        the team after the update\n * @param participations   the participations of the saved team\n */\npublic record TeamUpdateResult(Exercise exercise, Team existingTeamCopy, Team savedTeam, List<StudentParticipation> participations) {\n}\n"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "method": "TeamService",
+     "new_source": "public TeamService(TeamRepository teamRepository, UserRepository userRepository, ParticipationDeletionService participationDeletionService, ExerciseRepository exerciseRepository,\n            AuthorizationCheckService authCheckService, StudentParticipationRepository studentParticipationRepository) {\n        this.teamRepository = teamRepository;\n        this.userRepository = userRepository;\n        this.participationDeletionService = participationDeletionService;\n        this.exerciseRepository = exerciseRepository;\n        this.authCheckService = authCheckService;\n        this.studentParticipationRepository = studentParticipationRepository;\n    }",
+     "op": "replace_method",
+     "start_line": 45
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "op": "add_members",
+     "position": "fields",
+     "source": "private final ExerciseRepository exerciseRepository;\n\n    private final AuthorizationCheckService authCheckService;\n\n    private final StudentParticipationRepository studentParticipationRepository;"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "op": "add_members",
+     "position": "methods",
+     "source": "/**\n     * Updates a team of an exercise.\n     *\n     * @param dto                  the team input\n     * @param exerciseId           the id of the exercise\n     * @param teamId               the id of the team\n     * @param ownerResolver        resolves a newly chosen owner within a course\n     * @param studentsResolver     resolves newly added students within a course\n     * @return the update result or empty if the team does not exist\n     */\n    public Optional<TeamUpdateResult> updateTeam(TeamInputDTO dto, long exerciseId, long teamId, BiFunction<Course, Long, User> ownerResolver,\n            BiFunction<Course, Set<Long>, Collection<User>> studentsResolver) {\n        if (dto.id() == null) {\n            throw new BadRequestAlertException(\"Invalid id\", TeamResource.ENTITY_NAME, \"idNull\");\n        }\n        if (!dto.id().equals(teamId)) {\n            throw new BadRequestAlertException(\"The team has an incorrect id.\", TeamResource.ENTITY_NAME, \"wrongId\");\n        }\n        Optional<Team> optionalExistingTeam = teamRepository.findWithStudentsById(teamId);\n        if (optionalExistingTeam.isEmpty()) {\n            return Optional.empty();\n        }\n        Team existingTeam = optionalExistingTeam.get();\n        if (!existingTeam.getExercise().getId().equals(exerciseId)) {\n            throw new BadRequestAlertException(\"The team does not belong to the specified exercise id.\", TeamResource.ENTITY_NAME, \"wrongExerciseId\");\n        }\n        if (!dto.shortName().equals(existingTeam.getShortName())) {\n            throw new BadRequestAlertException(\"The team's short name cannot be changed after the team has been created.\", TeamResource.ENTITY_NAME,\n                    \"shortNameChangeNotAllowed\");\n        }\n\n        // Prepare auth checks\n        User user = userRepository.getUserWithAuthorities();\n        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);\n        final boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);\n        final boolean isAtLeastTeachingAssistantAndOwner = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)\n                && authCheckService.isOwnerOfTeam(existingTeam, user);\n\n        // User must be (1) at least instructor or (2) TA but the owner of the team\n        if (!isAtLeastInstructor && !isAtLeastTeachingAssistantAndOwner) {\n            throw new AccessForbiddenException();\n        }\n\n        // Resolve the new owner from DTO. An owner that already owns the team stays valid, only a newly chosen owner has to be a member of the course.\n        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();\n        User existingOwner = existingTeam.getOwner();\n        User newOwner;\n        if (dto.ownerId() == null) {\n            newOwner = null;\n        }\n        else if (existingOwner != null && dto.ownerId().equals(existingOwner.getId())) {\n            newOwner = existingOwner;\n        }\n        else {\n            newOwner = ownerResolver.apply(course, dto.ownerId());\n        }\n\n        // The team owner can only be changed by instructors\n        final boolean ownerWasChanged = !Objects.equals(existingTeam.getOwner(), newOwner);\n        if (!isAtLeastInstructor && ownerWasChanged) {\n            throw new AccessForbiddenException();\n        }\n\n        // Create a copy of existing team for websocket notification (before modifications)\n        Team existingTeamCopy = new Team(existingTeam);\n        existingTeamCopy.setId(existingTeam.getId());\n\n        // Update only the fields that should be changed from client data on the existing managed entity\n        existingTeam.setName(stripIllegalCharacters(dto.name()));\n        existingTeam.setImage(dto.image());\n\n        // Students who are already part of the team stay valid, only newly added students have to be students of the course\n        Set<Long> requestedStudentIds = dto.studentsOrEmpty();\n        Set<User> students = existingTeam.getStudents().stream().filter(student -> requestedStudentIds.contains(student.getId())).collect(Collectors.toCollection(HashSet::new));\n        Set<Long> keptStudentIds = students.stream().map(User::getId).collect(Collectors.toSet());\n        Set<Long> addedStudentIds = requestedStudentIds.stream().filter(studentId -> !keptStudentIds.contains(studentId)).collect(Collectors.toSet());\n        students.addAll(studentsResolver.apply(course, addedStudentIds));\n        existingTeam.setStudents(students);\n        existingTeam.setOwner(newOwner);\n\n        // Save the existing managed team (includes check for conflicts that no student is assigned to multiple teams for an exercise)\n        Team savedTeam = teamRepository.save(exercise, existingTeam);\n\n        // Propagate team owner change to other instances of this team in the course\n        if (ownerWasChanged) {\n            List<Team> teamInstances = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), savedTeam.getShortName());\n            teamInstances.forEach(teamInstance -> teamInstance.setOwner(savedTeam.getOwner()));\n            teamRepository.saveAll(teamInstances);\n        }\n\n        savedTeam.filterSensitiveInformation();\n        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));\n        List<StudentParticipation> participationsOfSavedTeam = studentParticipationRepository\n                .findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());\n        participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);\n        return Optional.of(new TeamUpdateResult(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam));\n    }"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+     "imports": [
+      "static de.tum.cit.aet.artemis.core.util.StringUtil.stripIllegalCharacters",
+      "java.util.Collection",
+      "java.util.Optional",
+      "java.util.function.BiFunction",
+      "de.tum.cit.aet.artemis.core.exception.AccessForbiddenException",
+      "de.tum.cit.aet.artemis.core.service.AuthorizationCheckService",
+      "de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation",
+      "de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO",
+      "de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository",
+      "de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository",
+      "de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+     "method": "updateTeam",
+     "new_source": "public ResponseEntity<TeamResponseDTO> updateTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId, @PathVariable long teamId) {\n        log.debug(\"REST request to update Team : {}\", dto);\n        Optional<TeamUpdateResult> result = teamService.updateTeam(dto, exerciseId, teamId, (course, ownerId) -> findTeamOwnerElseThrow(course, ownerId),\n                (course, studentIds) -> findCourseUsersByIdElseThrow(course, STUDENT_ROLES, studentIds, \"studentNotInCourse\"));\n        if (result.isEmpty()) {\n            return ResponseEntity.notFound().build();\n        }\n        TeamUpdateResult updated = result.get();\n        teamWebsocketService.sendTeamAssignmentUpdate(updated.exercise(), updated.existingTeamCopy(), updated.savedTeam(), updated.participations());\n        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))\n                .body(TeamResponseDTO.of(updated.savedTeam()));\n    }",
+     "op": "replace_method",
+     "start_line": 238
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.exercise.service.TeamUpdateResult"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 146,
+      "edits": 7,
+      "files": [
+       {
+        "added": 18,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 120,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 8,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+        "removed": 81,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 82
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "7 edit(s) applied to 3 file(s) (+146 / -82 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/ParticipationDeletionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/SubmissionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/*",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web"
+      ],
+      "caps": {
+       "changed_lines": 1000,
+       "files": 6,
+       "new_files": 2
+      },
+      "changed_lines": 228,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "strategy": "move_method"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 228 changed lines, all inside the finding's allowed files (5 allowed, caps 6 files / 2 new / 1000 lines for move_method)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "promiscuous_controller"
+      ],
+      "detectors_cleared": [
+       "brain_controller",
+       "god_class"
+      ],
+      "lead": [
+       "brain_controller",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java"
+      ],
+      "measured": {
+       "after": 44,
+       "bar": 46.5,
+       "before": 57,
+       "metric": "wmc"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": {
+       "after": 42,
+       "bar": 46.5,
+       "before": 57,
+       "metric": "wmc",
+       "source": "what_if"
+      }
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the brain_controller: WMC 57 -> 44 (bar 46.5), and no new brain_controller appears; the card keeps promiscuous_controller, modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": [
+       {
+        "after": 40,
+        "before": 25,
+        "headroom": 7,
+        "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java"
+       }
+      ]
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse; TeamService.java WMC 25 -> 40 (headroom 7 to 47)."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 52,
+       "calls_removed": 52,
+       "ccn_after": 84,
+       "ccn_before": 82,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 9,
+       "literals_removed": 9,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 9/9 removed string literals and 52/52 removed call names reappear; complexity 82 -> 84 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 11,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+        "security": 0
+       },
+       {
+        "endpoints": 11,
+        "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+        "security": 11
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "11 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 11 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 162,
+       "errors_before": 162,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 0.84,
+        "before": 1.91
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 2.8,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 6
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 6 unit(s) before and after: 0 new errors (162 before, 162 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 5.4,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 5 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "TeamResource.updateTeam",
+     "to": "TeamService.updateTeam"
+    }
+   ],
+   "n": 2,
+   "prompt_sha": "61ddc7affe865d62",
+   "source": "llm",
+   "summary": "Move updateTeam business logic into TeamService, delegating owner and student resolution to the controller via callbacks, and add the missing static import of stripIllegalCharacters in the service.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 21817,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 4133,
+    "schema_errors": [],
+    "usd": 0.084964
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 39273,
+  "tokens_out": 9950,
+  "usd": 0.178046
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+  "id": "file:0dc58104",
+  "kind": "brain_controller",
+  "position": 2,
+  "title": "TeamResource.java: brain controller, promiscuous controller, god class, hidden coupling"
+ },
+ "fix": "move_method",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 44,
+  "before": 57,
+  "card_keeps": [
+   "promiscuous_controller"
+  ],
+  "detectors_cleared": [
+   "brain_controller",
+   "god_class"
+  ],
+  "metric": "wmc",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 18,
+    "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/TeamUpdateResult.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 120,
+    "path": "src/main/java/de/tum/cit/aet/artemis/exercise/service/team/TeamService.java",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 8,
+    "path": "src/main/java/de/tum/cit/aet/artemis/exercise/web/TeamResource.java",
+    "removed": 81,
+    "status": "modified"
+   }
+  ],
+  "sha256": "627e1a707f948bae9c23597d4d75455bce3d2e375804470509c5a592d1ced38d"
+ },
+ "predicted": {
+  "after": 42,
+  "bar": 46.5,
+  "before": 57,
+  "metric": "wmc",
+  "source": "what_if"
+ },
+ "proof_hash": "f599edded08a646c",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.135,
+   "G2": 0.007,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 2.896,
+   "G6": 0.038,
+   "G7": 0.033,
+   "G8": 5.405,
+   "reanalyze": 1.552
+  },
+  "seconds": 65.75
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

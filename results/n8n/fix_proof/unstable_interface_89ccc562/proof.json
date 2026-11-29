@@ -1,0 +1,690 @@
+{
+ "accepted_attempt": 2,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/@n8n/di/src/container.interface.ts b/packages/@n8n/di/src/container.interface.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/@n8n/di/src/container.interface.ts\n@@ -0,0 +1,14 @@\n+export type ContainerConstructable<T = unknown> = new (...args: any[]) => T;\n+\n+export type ContainerAbstractConstructable<T = unknown> = abstract new (...args: unknown[]) => T;\n+\n+export type ContainerServiceIdentifier<T = unknown> =\n+\t| ContainerConstructable<T>\n+\t| ContainerAbstractConstructable<T>;\n+\n+export interface IContainer {\n+\thas<T>(type: ContainerServiceIdentifier<T>): boolean;\n+\tget<T>(type: ContainerServiceIdentifier<T>): T;\n+\tset<T>(type: ContainerServiceIdentifier<T>, instance: T): void;\n+\treset(): void;\n+}\ndiff --git a/packages/@n8n/di/src/di.ts b/packages/@n8n/di/src/di.ts\n--- a/packages/@n8n/di/src/di.ts\n+++ b/packages/@n8n/di/src/di.ts\n@@ -1,4 +1,5 @@\n import 'reflect-metadata';\n+import type { IContainer } from './container.interface';\n \n /**\n  * Represents a class constructor type that can be instantiated with 'new'\n@@ -47,7 +48,7 @@\n \t}\n }\n \n-class ContainerClass {\n+class ContainerClass implements IContainer {\n \t/** Stack to track types being resolved to detect circular dependencies */\n \tprivate readonly resolutionStack: ServiceIdentifier[] = [];\n \n",
+   "edits": [
+    {
+     "file": "packages/@n8n/di/src/container.interface.ts",
+     "op": "create_file",
+     "source": "export type ContainerConstructable<T = unknown> = new (...args: any[]) => T;\n\nexport type ContainerAbstractConstructable<T = unknown> = abstract new (...args: unknown[]) => T;\n\nexport type ContainerServiceIdentifier<T = unknown> =\n\t| ContainerConstructable<T>\n\t| ContainerAbstractConstructable<T>;\n\nexport interface IContainer {\n\thas<T>(type: ContainerServiceIdentifier<T>): boolean;\n\tget<T>(type: ContainerServiceIdentifier<T>): T;\n\tset<T>(type: ContainerServiceIdentifier<T>, instance: T): void;\n\treset(): void;\n}\n"
+    },
+    {
+     "class": "ContainerClass",
+     "file": "packages/@n8n/di/src/di.ts",
+     "new_header": "class ContainerClass implements IContainer {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "packages/@n8n/di/src/di.ts",
+     "imports": [
+      "import type { IContainer } from './container.interface';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": "G3",
+   "gates": [
+    {
+     "evidence": {
+      "added": 16,
+      "edits": 3,
+      "files": [
+       {
+        "added": 14,
+        "path": "packages/@n8n/di/src/container.interface.ts",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 2,
+        "path": "packages/@n8n/di/src/di.ts",
+        "removed": 1,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 1
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "3 edit(s) applied to 2 file(s) (+16 / -1 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/config/src/decorators.ts",
+       "packages/@n8n/di/src/di.ts",
+       "packages/cli/src/credentials/credentials.service.ts",
+       "packages/cli/src/execution-lifecycle/execution-lifecycle-hooks.ts",
+       "packages/cli/src/workflow-execute-additional-data.ts",
+       "packages/cli/src/workflows/workflow.service.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/@n8n/di/*",
+       "packages/@n8n/di/service",
+       "packages/@n8n/di/src"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 17,
+      "files": [
+       "packages/@n8n/di/src/container.interface.ts",
+       "packages/@n8n/di/src/di.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 17 changed lines, all inside the finding's allowed files (6 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/config/src/decorators.ts",
+       "packages/cli/src/credentials/credentials.service.ts",
+       "packages/cli/src/execution-lifecycle/execution-lifecycle-hooks.ts",
+       "packages/cli/src/workflow-execute-additional-data.ts",
+       "packages/cli/src/workflows/workflow.service.ts"
+      ],
+      "measured": {
+       "after": 0,
+       "before": 0,
+       "listed": 5,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/@n8n/di/src/container.interface.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "failed",
+     "summary": "The patch changes none of the 5 listed dependents of di.ts, so none was pointed at the new interface."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 24,
+       "ccn_before": 24,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 24 -> 24 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/di/src/container.interface.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/di/src/di.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 7248,
+       "errors_before": 7248,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 10.2,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 202
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 202 unit(s) before and after: 0 new errors (7248 before, 7248 after, excused 0)."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G3"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G3."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       ".github/scripts/docker/base-image-candidates.test.mjs",
+       ".github/scripts/ensure-release-candidate-branches.test.mjs",
+       "packages/@n8n/agents/src/__tests__/fixtures/mcp-stdio-server.mjs",
+       "packages/@n8n/agents/src/__tests__/integration/mcp-stdio-transport.test.ts",
+       "packages/@n8n/agents/src/__tests__/integration/memory-episodic.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/episodic-memory-defaults.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/episodic-memory.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/mcp-connection-redirects.test.ts",
+       "packages/@n8n/agents/src/sdk/__tests__/memory-builder-episodic.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/embeddings-input-validation.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/extract-responding-model.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/follow-redirects.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/text-editor.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/workflow-text-editor.test.ts",
+       "packages/@n8n/ai-utilities/src/model-discovery/__tests__/model-discovery.test.ts",
+       "packages/@n8n/ai-utilities/src/node-catalog/__tests__/discriminator-utils.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/text-editor-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/text-editor-tool-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/tool-dispatch-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/utils/test/node-diff.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (378 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "f146b0d5b0a713e2",
+   "source": "llm",
+   "summary": "Add a stable container interface file and make ContainerClass implement it (no dependent could be repointed without a value export).",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 16226,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1532,
+    "schema_errors": [],
+    "usd": 0.047772
+   }
+  },
+  {
+   "diff": "diff --git a/packages/@n8n/di/src/container.interface.ts b/packages/@n8n/di/src/container.interface.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/@n8n/di/src/container.interface.ts\n@@ -0,0 +1,11 @@\n+import { Container as ContainerImpl } from './di';\n+import type { ServiceIdentifier } from './di';\n+\n+export interface IContainer {\n+\thas<T>(type: ServiceIdentifier<T>): boolean;\n+\tget<T>(type: ServiceIdentifier<T>): T;\n+\tset<T>(type: ServiceIdentifier<T>, instance: T): void;\n+\treset(): void;\n+}\n+\n+export const Container: IContainer = ContainerImpl;\ndiff --git a/packages/@n8n/di/src/di.ts b/packages/@n8n/di/src/di.ts\n--- a/packages/@n8n/di/src/di.ts\n+++ b/packages/@n8n/di/src/di.ts\n@@ -1,4 +1,5 @@\n import 'reflect-metadata';\n+import type { IContainer } from './container.interface';\n \n /**\n  * Represents a class constructor type that can be instantiated with 'new'\n@@ -47,7 +48,7 @@\n \t}\n }\n \n-class ContainerClass {\n+class ContainerClass implements IContainer {\n \t/** Stack to track types being resolved to detect circular dependencies */\n \tprivate readonly resolutionStack: ServiceIdentifier[] = [];\n \ndiff --git a/packages/cli/src/workflow-execute-additional-data.ts b/packages/cli/src/workflow-execute-additional-data.ts\n--- a/packages/cli/src/workflow-execute-additional-data.ts\n+++ b/packages/cli/src/workflow-execute-additional-data.ts\n@@ -17,7 +17,6 @@\n import { ExecutionsConfig, GlobalConfig, SsrfProtectionConfig, WorkflowsConfig } from '@n8n/config';\n import { Time } from '@n8n/constants';\n import { ExecutionRepository, WorkflowRepository } from '@n8n/db';\n-import { Container } from '@n8n/di';\n import type { JSONSchema7 } from 'json-schema';\n import {\n \ttype ExecutionLifecycleHooks,\n@@ -92,6 +91,7 @@\n import * as WorkflowHelpers from '@/workflow-helpers';\n import { DeprecatedNodesValidationService } from '@/workflows/deprecated-nodes-validation.service';\n import { getWorkflowProjectDetailsSafe } from '@/workflows/utils';\n+import { Container } from '@n8n/di/src/container.interface';\n \n export function getRunData(\n \tworkflowData: IWorkflowBase,\n",
+   "edits": [
+    {
+     "file": "packages/@n8n/di/src/container.interface.ts",
+     "op": "create_file",
+     "source": "import { Container as ContainerImpl } from './di';\nimport type { ServiceIdentifier } from './di';\n\nexport interface IContainer {\n\thas<T>(type: ServiceIdentifier<T>): boolean;\n\tget<T>(type: ServiceIdentifier<T>): T;\n\tset<T>(type: ServiceIdentifier<T>, instance: T): void;\n\treset(): void;\n}\n\nexport const Container: IContainer = ContainerImpl;\n"
+    },
+    {
+     "class": "ContainerClass",
+     "file": "packages/@n8n/di/src/di.ts",
+     "new_header": "class ContainerClass implements IContainer {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "packages/@n8n/di/src/di.ts",
+     "imports": [
+      "import type { IContainer } from './container.interface';"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "packages/cli/src/workflow-execute-additional-data.ts",
+     "imports": [
+      "import { Container } from '@n8n/di';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/cli/src/workflow-execute-additional-data.ts",
+     "imports": [
+      "import { Container } from '@n8n/di/src/container.interface';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 14,
+      "edits": 5,
+      "files": [
+       {
+        "added": 11,
+        "path": "packages/@n8n/di/src/container.interface.ts",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 2,
+        "path": "packages/@n8n/di/src/di.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 1,
+        "path": "packages/cli/src/workflow-execute-additional-data.ts",
+        "removed": 1,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 2
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "5 edit(s) applied to 3 file(s) (+14 / -2 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/config/src/decorators.ts",
+       "packages/@n8n/di/src/di.ts",
+       "packages/cli/src/credentials/credentials.service.ts",
+       "packages/cli/src/execution-lifecycle/execution-lifecycle-hooks.ts",
+       "packages/cli/src/workflow-execute-additional-data.ts",
+       "packages/cli/src/workflows/workflow.service.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/@n8n/di/*",
+       "packages/@n8n/di/service",
+       "packages/@n8n/di/src"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 16,
+      "files": [
+       "packages/@n8n/di/src/container.interface.ts",
+       "packages/@n8n/di/src/di.ts",
+       "packages/cli/src/workflow-execute-additional-data.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 16 changed lines, all inside the finding's allowed files (6 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/cli/src/workflow-execute-additional-data.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/@n8n/di/src/container.interface.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/config/src/decorators.ts",
+       "packages/cli/src/credentials/credentials.service.ts",
+       "packages/cli/src/execution-lifecycle/execution-lifecycle-hooks.ts",
+       "packages/cli/src/workflow-execute-additional-data.ts",
+       "packages/cli/src/workflows/workflow.service.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 5,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/@n8n/di/src/container.interface.ts"
+      ],
+      "not_rerun": [
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 5 listed dependents now depend on container.interface.ts instead of di.ts (import graph re-checked); unstable_interface is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 177,
+       "ccn_before": 177,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 177 -> 177 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/di/src/container.interface.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/di/src/di.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/workflow-execute-additional-data.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 15452,
+       "errors_before": 15452,
+       "excused": [
+        {
+         "file": "packages/cli/src/workflow-execute-additional-data.ts",
+         "line": 94,
+         "message": "TS2307: Cannot find module '@n8n/di/src/container.interface' or its corresponding type declarations.",
+         "reason": "npm package @n8n/di/src/container.interface (no node_modules)"
+        }
+       ],
+       "excused_count": 1,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 11.4,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 203
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 203 unit(s) before and after: 0 new errors (15452 before, 15452 after, excused 1)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       ".github/scripts/docker/base-image-candidates.test.mjs",
+       ".github/scripts/ensure-release-candidate-branches.test.mjs",
+       "packages/@n8n/agents/src/__tests__/fixtures/mcp-stdio-server.mjs",
+       "packages/@n8n/agents/src/__tests__/integration/mcp-stdio-transport.test.ts",
+       "packages/@n8n/agents/src/__tests__/integration/memory-episodic.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/episodic-memory-defaults.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/episodic-memory.test.ts",
+       "packages/@n8n/agents/src/runtime/__tests__/mcp-connection-redirects.test.ts",
+       "packages/@n8n/agents/src/sdk/__tests__/memory-builder-episodic.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/embeddings-input-validation.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/extract-responding-model.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/follow-redirects.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/text-editor.test.ts",
+       "packages/@n8n/ai-utilities/src/__tests__/utils/workflow-text-editor.test.ts",
+       "packages/@n8n/ai-utilities/src/model-discovery/__tests__/model-discovery.test.ts",
+       "packages/@n8n/ai-utilities/src/node-catalog/__tests__/discriminator-utils.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/text-editor-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/text-editor-tool-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/handlers/test/tool-dispatch-handler.test.ts",
+       "packages/@n8n/ai-workflow-builder.ee/src/code-builder/utils/test/node-diff.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (378 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 2,
+   "prompt_sha": "9da5814b4f9ae52d",
+   "source": "llm",
+   "summary": "Add IContainer interface and typed Container export in a new file, have ContainerClass implement it, and point workflow-execute-additional-data.ts at it instead of @n8n/di.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 16788,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 2430,
+    "schema_errors": [],
+    "usd": 0.057876
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 2,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 33014,
+  "tokens_out": 3962,
+  "usd": 0.105648
+ },
+ "finding": {
+  "file": "packages/@n8n/di/src/di.ts",
+  "id": "unstable_interface:89ccc562",
+  "kind": "unstable_interface",
+  "position": 7,
+  "title": "Unstable interface: di.ts"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 5,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the unstable_interface itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 11,
+    "path": "packages/@n8n/di/src/container.interface.ts",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 2,
+    "path": "packages/@n8n/di/src/di.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 1,
+    "path": "packages/cli/src/workflow-execute-additional-data.ts",
+    "removed": 1,
+    "status": "modified"
+   }
+  ],
+  "sha256": "7601ab57a7bbddc2ccd50c1ac671d55976d2c537c7978c859cd69ccbd7a8c923"
+ },
+ "predicted": null,
+ "proof_hash": "c42a3e25040504d0",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.24,
+   "G2": 0.001,
+   "G3": 0.005,
+   "G4": 0.003,
+   "G5": 11.427,
+   "G6": 0.049,
+   "G7": 0.041,
+   "G8": 0.0,
+   "reanalyze": 2.273
+  },
+  "seconds": 60.55
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (378 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

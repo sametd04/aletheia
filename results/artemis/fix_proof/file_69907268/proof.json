@@ -1,0 +1,1096 @@
+{
+ "accepted_attempt": 3,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\n@@ -0,0 +1,32 @@\n+package de.tum.cit.aet.artemis.account.repository;\n+\n+import java.util.List;\n+import java.util.Optional;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+\n+/**\n+ * Stable read-only view on user accounts used by dependents of the user repository.\n+ */\n+public interface UserAccountLookup {\n+\n+    Optional<User> findByIdForDeletion(long userId);\n+\n+    int deactivateForDeletion(long userId);\n+\n+    int deleteUserRow(long userId);\n+\n+    List<Long> findLegacyDeletedUserIds();\n+\n+    Optional<User> findOneByEmailIgnoreCase(String email);\n+\n+    boolean existsByEmailIgnoreCase(String email);\n+\n+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);\n+\n+    Optional<User> findOneByLogin(String login);\n+\n+    Optional<Boolean> isInternalUserByLogin(String login);\n+\n+    Optional<Boolean> isInternalUserByEmailIgnoreCase(String email);\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n@@ -73,7 +73,7 @@\n @Profile(PROFILE_CORE)\n @Lazy\n @Repository\n-public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {\n+public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {\n \n     @Query(\"SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId\")\n     Optional<User> findByIdForDeletion(@Param(\"userId\") long userId);\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n@@ -36,7 +36,7 @@\n import de.tum.cit.aet.artemis.account.domain.Authority;\n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;\n-import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.repository.UserAccountLookup;\n import de.tum.cit.aet.artemis.account.service.ArtemisSuccessfulLoginService;\n import de.tum.cit.aet.artemis.account.service.user.UserCreationService;\n import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;\n@@ -78,7 +78,7 @@\n \n     private final UserCreationService userCreationService;\n \n-    private final UserRepository userRepository;\n+    private final UserAccountLookup userRepository;\n \n     private final SAML2Properties properties;\n \n@@ -94,7 +94,7 @@\n      * @param properties           The properties\n      * @param userCreationService  The user creation service\n      */\n-    public SAML2Service(final AuditEventRepository auditEventRepository, final UserRepository userRepository, final SAML2Properties properties,\n+    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n             final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n         this.auditEventRepository = auditEventRepository;\n         this.userRepository = userRepository;\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.repository;\n\nimport java.util.List;\nimport java.util.Optional;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\n\n/**\n * Stable read-only view on user accounts used by dependents of the user repository.\n */\npublic interface UserAccountLookup {\n\n    Optional<User> findByIdForDeletion(long userId);\n\n    int deactivateForDeletion(long userId);\n\n    int deleteUserRow(long userId);\n\n    List<Long> findLegacyDeletedUserIds();\n\n    Optional<User> findOneByEmailIgnoreCase(String email);\n\n    boolean existsByEmailIgnoreCase(String email);\n\n    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);\n\n    Optional<User> findOneByLogin(String login);\n\n    Optional<Boolean> isInternalUserByLogin(String login);\n\n    Optional<Boolean> isInternalUserByEmailIgnoreCase(String email);\n}"
+    },
+    {
+     "class": "UserRepository",
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+     "new_header": "public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserRepository"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserAccountLookup"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "userRepository",
+     "new_source": "    private final UserAccountLookup userRepository;",
+     "op": "replace_method",
+     "start_line": 81
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "SAML2Service",
+     "new_source": "    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n            final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n        this.auditEventRepository = auditEventRepository;\n        this.userRepository = userRepository;\n        this.properties = properties;\n        this.userCreationService = userCreationService;\n        this.artemisSuccessfulLoginService = artemisSuccessfulLoginService;\n\n        this.extractionPatterns = generateExtractionPatterns(properties);\n    }",
+     "op": "replace_method",
+     "start_line": 97
+    }
+   ],
+   "error": null,
+   "failed_gate": "G5",
+   "gates": [
+    {
+     "evidence": {
+      "added": 36,
+      "edits": 6,
+      "files": [
+       {
+        "added": 32,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 3,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "removed": 3,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 4
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "6 edit(s) applied to 3 file(s) (+36 / -4 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/account/*",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository",
+       "src/main/java/de/tum/cit/aet/artemis/account/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 40,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 40 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "fat_repository"
+      ],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "moved": true,
+        "now_depends_on": [
+         "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "modularity_violation",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on UserAccountLookup.java instead of UserRepository.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 102,
+       "ccn_before": 102,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 102 -> 102 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 10602,
+       "errors_before": 10601,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 1.44,
+        "before": 3.24
+       },
+       "new_error_count": 3,
+       "reason": "",
+       "seconds": 4.9,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 203
+      },
+      "new_errors": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "line": 133,
+        "message": "The method findOneWithAuthoritiesByLogin(String) is undefined for the type UserAccountLookup"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "line": 181,
+        "message": "The method save(User) is undefined for the type UserAccountLookup"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "line": 203,
+        "message": "The method save(User) is undefined for the type UserAccountLookup"
+       }
+      ],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "failed",
+     "summary": "JDT: 3 new compile error(s), first SAML2Service.java:133 The method findOneWithAuthoritiesByLogin(String) is undefined for the type UserAccountLookup."
+    },
+    {
+     "evidence": {
+      "blocked_by": "G5"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Not run: blocked by G5."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryStableSearchSortUnitTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "02e45a27c9f011fe",
+   "source": "llm",
+   "summary": "Add a UserAccountLookup interface next to UserRepository, make UserRepository extend it, and point SAML2Service at it.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 25253,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 2486,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.075366
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\n@@ -0,0 +1,15 @@\n+package de.tum.cit.aet.artemis.account.repository;\n+\n+import java.util.Optional;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+\n+/**\n+ * Stable view on the user repository operations used by dependents.\n+ */\n+public interface UserAccountLookup {\n+\n+    Optional<User> findOneWithAuthoritiesByLogin(String login);\n+\n+    <S extends User> S save(S entity);\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n@@ -73,7 +73,7 @@\n @Profile(PROFILE_CORE)\n @Lazy\n @Repository\n-public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {\n+public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {\n \n     @Query(\"SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId\")\n     Optional<User> findByIdForDeletion(@Param(\"userId\") long userId);\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n@@ -36,7 +36,7 @@\n import de.tum.cit.aet.artemis.account.domain.Authority;\n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;\n-import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.repository.UserAccountLookup;\n import de.tum.cit.aet.artemis.account.service.ArtemisSuccessfulLoginService;\n import de.tum.cit.aet.artemis.account.service.user.UserCreationService;\n import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;\n@@ -78,7 +78,7 @@\n \n     private final UserCreationService userCreationService;\n \n-    private final UserRepository userRepository;\n+    private final UserAccountLookup userRepository;\n \n     private final SAML2Properties properties;\n \n@@ -94,7 +94,7 @@\n      * @param properties           The properties\n      * @param userCreationService  The user creation service\n      */\n-    public SAML2Service(final AuditEventRepository auditEventRepository, final UserRepository userRepository, final SAML2Properties properties,\n+    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n             final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n         this.auditEventRepository = auditEventRepository;\n         this.userRepository = userRepository;\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.repository;\n\nimport java.util.Optional;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\n\n/**\n * Stable view on the user repository operations used by dependents.\n */\npublic interface UserAccountLookup {\n\n    Optional<User> findOneWithAuthoritiesByLogin(String login);\n\n    <S extends User> S save(S entity);\n}"
+    },
+    {
+     "class": "UserRepository",
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+     "new_header": "public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserRepository"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserAccountLookup"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "userRepository",
+     "new_source": "    private final UserAccountLookup userRepository;",
+     "op": "replace_method",
+     "start_line": 81
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "SAML2Service",
+     "new_source": "    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n            final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n        this.auditEventRepository = auditEventRepository;\n        this.userRepository = userRepository;\n        this.properties = properties;\n        this.userCreationService = userCreationService;\n        this.artemisSuccessfulLoginService = artemisSuccessfulLoginService;\n\n        this.extractionPatterns = generateExtractionPatterns(properties);\n    }",
+     "op": "replace_method",
+     "start_line": 97
+    }
+   ],
+   "error": null,
+   "failed_gate": "G8",
+   "gates": [
+    {
+     "evidence": {
+      "added": 19,
+      "edits": 6,
+      "files": [
+       {
+        "added": 15,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 3,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "removed": 3,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 4
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "6 edit(s) applied to 3 file(s) (+19 / -4 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/account/*",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository",
+       "src/main/java/de/tum/cit/aet/artemis/account/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 23,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 23 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "fat_repository"
+      ],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "moved": true,
+        "now_depends_on": [
+         "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "modularity_violation",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on UserAccountLookup.java instead of UserRepository.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 102,
+       "ccn_before": 102,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 102 -> 102 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 10585,
+       "errors_before": 10601,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 1.4,
+        "before": 2.45
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 4.1,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 203
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 203 unit(s) before and after: 0 new errors (10601 before, 10585 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "line": 1587,
+        "message": "reference to save is ambiguous"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "line": 1601,
+        "message": "reference to save is ambiguous"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+        "line": 479,
+        "message": "reference to save is ambiguous"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java",
+        "line": 375,
+        "message": "reference to save is ambiguous"
+       },
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java",
+        "line": 482,
+        "message": "reference to save is ambiguous"
+       }
+      ],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "14 compile error(s)",
+      "seconds": 5.6,
+      "status": "failed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "failed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline failed on the patched tree with 14 error(s), first UserRepository.java:1587 reference to save is ambiguous."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryStableSearchSortUnitTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 2,
+   "prompt_sha": "f9fa2fd63680cb9d",
+   "source": "llm",
+   "summary": "Add a UserAccountLookup interface declaring only the two UserRepository methods SAML2Service uses, make UserRepository extend it, and point SAML2Service at it.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 26687,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1847,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.071844
+   }
+  },
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java\n@@ -0,0 +1,15 @@\n+package de.tum.cit.aet.artemis.account.repository;\n+\n+import java.util.Optional;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+\n+/**\n+ * Stable view on the user repository operations used by dependents.\n+ */\n+public interface UserAccountLookup {\n+\n+    Optional<User> findOneWithAuthoritiesByLogin(String login);\n+\n+    <S extends User> S save(S entity);\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java\n@@ -73,7 +73,7 @@\n @Profile(PROFILE_CORE)\n @Lazy\n @Repository\n-public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {\n+public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {\n \n     @Query(\"SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId\")\n     Optional<User> findByIdForDeletion(@Param(\"userId\") long userId);\n@@ -1888,4 +1888,7 @@\n                 .and(orderByColumn(search.sortedColumn(), search.sortingOrder()));\n         return findAll(spec, pageable);\n     }\n+\n+    @Override\n+    <S extends User> S save(S entity);\n }\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n--- a/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java\n@@ -36,7 +36,7 @@\n import de.tum.cit.aet.artemis.account.domain.Authority;\n import de.tum.cit.aet.artemis.account.domain.User;\n import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;\n-import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.account.repository.UserAccountLookup;\n import de.tum.cit.aet.artemis.account.service.ArtemisSuccessfulLoginService;\n import de.tum.cit.aet.artemis.account.service.user.UserCreationService;\n import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;\n@@ -78,7 +78,7 @@\n \n     private final UserCreationService userCreationService;\n \n-    private final UserRepository userRepository;\n+    private final UserAccountLookup userRepository;\n \n     private final SAML2Properties properties;\n \n@@ -94,7 +94,7 @@\n      * @param properties           The properties\n      * @param userCreationService  The user creation service\n      */\n-    public SAML2Service(final AuditEventRepository auditEventRepository, final UserRepository userRepository, final SAML2Properties properties,\n+    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n             final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n         this.auditEventRepository = auditEventRepository;\n         this.userRepository = userRepository;\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.account.repository;\n\nimport java.util.Optional;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\n\n/**\n * Stable view on the user repository operations used by dependents.\n */\npublic interface UserAccountLookup {\n\n    Optional<User> findOneWithAuthoritiesByLogin(String login);\n\n    <S extends User> S save(S entity);\n}"
+    },
+    {
+     "class": "UserRepository",
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+     "new_header": "public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User>, UserAccountLookup {",
+     "op": "replace_class_header"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+     "op": "add_members",
+     "position": "methods",
+     "source": "    @Override\n    <S extends User> S save(S entity);"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserRepository"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.account.repository.UserAccountLookup"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "userRepository",
+     "new_source": "    private final UserAccountLookup userRepository;",
+     "op": "replace_method",
+     "start_line": 81
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+     "method": "SAML2Service",
+     "new_source": "    public SAML2Service(final AuditEventRepository auditEventRepository, final UserAccountLookup userRepository, final SAML2Properties properties,\n            final UserCreationService userCreationService, ArtemisSuccessfulLoginService artemisSuccessfulLoginService) {\n        this.auditEventRepository = auditEventRepository;\n        this.userRepository = userRepository;\n        this.properties = properties;\n        this.userCreationService = userCreationService;\n        this.artemisSuccessfulLoginService = artemisSuccessfulLoginService;\n\n        this.extractionPatterns = generateExtractionPatterns(properties);\n    }",
+     "op": "replace_method",
+     "start_line": 97
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 22,
+      "edits": 7,
+      "files": [
+       {
+        "added": 15,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 4,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 3,
+        "path": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "removed": 3,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 4
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "7 edit(s) applied to 3 file(s) (+22 / -4 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/account/*",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository",
+       "src/main/java/de/tum/cit/aet/artemis/account/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 26,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 26 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [
+       "fat_repository"
+      ],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "moved": true,
+        "now_depends_on": [
+         "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisPasskeyWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnConfigurer.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/security/passkey/ArtemisWebAuthnRegistrationFilter.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/AccountService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/OrganizationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserCreationService.java",
+       "src/main/java/de/tum/cit/aet/artemis/account/service/user/UserService.java"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "modularity_violation",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on UserAccountLookup.java instead of UserRepository.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 102,
+       "ccn_before": 102,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 102 -> 102 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 10585,
+       "errors_before": 10601,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 1.76,
+        "before": 3.46
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 5.5,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 203
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 203 unit(s) before and after: 0 new errors (10601 before, 10585 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 8.3,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 8 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryStableSearchSortUnitTest.java",
+       "src/test/java/de/tum/cit/aet/artemis/account/repository/UserRepositoryTest.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 3,
+   "prompt_sha": "0ddbed73d0e0f7f5",
+   "source": "llm",
+   "summary": "Add a small UserAccountLookup interface, make UserRepository extend it and redeclare save in UserRepository so calls are no longer ambiguous, and point SAML2Service at the interface.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 26510,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 2436,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.07738
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 3,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 78450,
+  "tokens_out": 6769,
+  "usd": 0.22459
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+  "id": "file:69907268",
+  "kind": "crossing",
+  "position": 8,
+  "title": "UserRepository.java: crossing, fat repository, hidden coupling, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [
+   "fat_repository"
+  ],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "modularity_violation",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 15,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserAccountLookup.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 4,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/repository/UserRepository.java",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 3,
+    "path": "src/main/java/de/tum/cit/aet/artemis/account/security/SAML2Service.java",
+    "removed": 3,
+    "status": "modified"
+   }
+  ],
+  "sha256": "992474ab1142210efe0130a3a92794197ea94bfc3228535b9c417f6f1b94ddf7"
+ },
+ "predicted": null,
+ "proof_hash": "68fe7f4125ea4516",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.18,
+   "G2": 0.004,
+   "G3": 0.002,
+   "G4": 0.001,
+   "G5": 5.555,
+   "G6": 0.051,
+   "G7": 0.038,
+   "G8": 8.319,
+   "reanalyze": 1.502
+  },
+  "seconds": 76.684
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

@@ -1,0 +1,450 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java b/server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java\nnew file mode 100644\n--- /dev/null\n+++ b/server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java\n@@ -0,0 +1,22 @@\n+package org.keycloak.models.utils;\n+\n+import org.keycloak.broker.provider.BrokeredIdentityContext;\n+import org.keycloak.models.GroupModel;\n+import org.keycloak.models.IdentityProviderMapperModel;\n+import org.keycloak.models.KeycloakSession;\n+import org.keycloak.models.RealmModel;\n+import org.keycloak.models.UserModel;\n+\n+/**\n+ * Stable entry point to the model helpers used by identity provider group mappers.\n+ */\n+public interface KeycloakModelUtilsApi {\n+\n+    static GroupModel getGroupForIdpMapper(KeycloakSession session,\n+                                           RealmModel realm,\n+                                           UserModel user,\n+                                           IdentityProviderMapperModel mapperModel,\n+                                           BrokeredIdentityContext context) {\n+        return KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n+    }\n+}\ndiff --git a/services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java b/services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java\n--- a/services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java\n+++ b/services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java\n@@ -23,7 +23,7 @@\n import org.keycloak.models.KeycloakSession;\n import org.keycloak.models.RealmModel;\n import org.keycloak.models.UserModel;\n-import org.keycloak.models.utils.KeycloakModelUtils;\n+import org.keycloak.models.utils.KeycloakModelUtilsApi;\n \n /**\n  * @author <a href=\"mailto:artur.baltabayev@bosch.io\">Artur Baltabayev</a>,\n@@ -35,7 +35,7 @@\n     public void importNewUser(KeycloakSession session, RealmModel realm, UserModel user,\n             IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n \n-        GroupModel group = KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n+        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n         if (group == null) {\n             return;\n         }\n@@ -49,7 +49,7 @@\n     public void updateBrokeredUser(KeycloakSession session, RealmModel realm, UserModel user,\n             IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n \n-        GroupModel group = KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n+        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n         if (group == null) {\n             return;\n         }\ndiff --git a/services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java b/services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java\n--- a/services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java\n+++ b/services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java\n@@ -23,7 +23,7 @@\n import org.keycloak.models.KeycloakSession;\n import org.keycloak.models.RealmModel;\n import org.keycloak.models.UserModel;\n-import org.keycloak.models.utils.KeycloakModelUtils;\n+import org.keycloak.models.utils.KeycloakModelUtilsApi;\n \n /**\n  * Abstract class that handles the logic for importing and updating brokered users for all mappers that map a SAML\n@@ -35,7 +35,7 @@\n \n     @Override\n     public void importNewUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n-        GroupModel group = KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n+        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n         if (group == null) {\n             return;\n         }\n@@ -47,7 +47,7 @@\n \n     @Override\n     public void updateBrokeredUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n-        GroupModel group = KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n+        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n         if (group == null) {\n             return;\n         }\n",
+   "edits": [
+    {
+     "file": "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java",
+     "op": "create_file",
+     "source": "package org.keycloak.models.utils;\n\nimport org.keycloak.broker.provider.BrokeredIdentityContext;\nimport org.keycloak.models.GroupModel;\nimport org.keycloak.models.IdentityProviderMapperModel;\nimport org.keycloak.models.KeycloakSession;\nimport org.keycloak.models.RealmModel;\nimport org.keycloak.models.UserModel;\n\n/**\n * Stable entry point to the model helpers used by identity provider group mappers.\n */\npublic interface KeycloakModelUtilsApi {\n\n    static GroupModel getGroupForIdpMapper(KeycloakSession session,\n                                           RealmModel realm,\n                                           UserModel user,\n                                           IdentityProviderMapperModel mapperModel,\n                                           BrokeredIdentityContext context) {\n        return KeycloakModelUtils.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n    }\n}"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+     "imports": [
+      "org.keycloak.models.utils.KeycloakModelUtilsApi"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+     "imports": [
+      "org.keycloak.models.utils.KeycloakModelUtils"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+     "method": "importNewUser",
+     "new_source": "public void importNewUser(KeycloakSession session, RealmModel realm, UserModel user,\n            IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n\n        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n        if (group == null) {\n            return;\n        }\n\n        if (applies(mapperModel, context) && isAdminGroupJoinAllowed(session, realm, group, mapperModel)) {\n            user.joinGroup(group);\n        }\n    }",
+     "op": "replace_method",
+     "start_line": 35
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+     "method": "updateBrokeredUser",
+     "new_source": "public void updateBrokeredUser(KeycloakSession session, RealmModel realm, UserModel user,\n            IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n\n        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n        if (group == null) {\n            return;\n        }\n\n        String groupId = group.getId();\n        if (!context.hasMapperAssignedGroup(groupId) && isAdminGroupJoinAllowed(session, realm, group, mapperModel)) {\n            if (applies(mapperModel, context)) {\n                context.addMapperAssignedGroup(groupId);\n                user.joinGroup(group);\n            } else {\n                user.leaveGroup(group);\n            }\n        }\n    }",
+     "op": "replace_method",
+     "start_line": 49
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+     "imports": [
+      "org.keycloak.models.utils.KeycloakModelUtilsApi"
+     ],
+     "op": "add_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+     "imports": [
+      "org.keycloak.models.utils.KeycloakModelUtils"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+     "method": "importNewUser",
+     "new_source": "public void importNewUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n        if (group == null) {\n            return;\n        }\n\n        if (this.applies(mapperModel, context) && isAdminGroupJoinAllowed(session, realm, group, mapperModel)) {\n            user.joinGroup(group);\n        }\n    }",
+     "op": "replace_method",
+     "start_line": 37
+    },
+    {
+     "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+     "method": "updateBrokeredUser",
+     "new_source": "public void updateBrokeredUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {\n        GroupModel group = KeycloakModelUtilsApi.getGroupForIdpMapper(session, realm, user, mapperModel, context);\n        if (group == null) {\n            return;\n        }\n\n        String groupId = group.getId();\n        if (!context.hasMapperAssignedGroup(groupId) && isAdminGroupJoinAllowed(session, realm, group, mapperModel)) {\n            if (this.applies(mapperModel, context)) {\n                context.addMapperAssignedGroup(groupId);\n                user.joinGroup(group);\n            } else {\n                user.leaveGroup(group);\n            }\n        }\n    }",
+     "op": "replace_method",
+     "start_line": 49
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 28,
+      "edits": 9,
+      "files": [
+       {
+        "added": 22,
+        "path": "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 3,
+        "path": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+        "removed": 3,
+        "status": "modified"
+       },
+       {
+        "added": 3,
+        "path": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+        "removed": 3,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 6
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "9 edit(s) applied to 3 file(s) (+28 / -6 lines); no new syntax errors; git apply --check accepts the diff on 94ec569eb1."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "federation/ldap/src/main/java/org/keycloak/storage/ldap/mappers/membership/group/GroupLDAPStorageMapper.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaRealmProvider.java",
+       "model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+       "model/storage-private/src/main/java/org/keycloak/storage/datastore/DefaultExportImportManager.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtils.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+       "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+       "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java"
+      ],
+      "allowed_new_dirs": [
+       "server-spi-private/src/main/java/org/keycloak/models/*",
+       "server-spi-private/src/main/java/org/keycloak/models/service",
+       "server-spi-private/src/main/java/org/keycloak/models/utils"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 34,
+      "files": [
+       "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java",
+       "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+       "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 34 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+        "moved": true,
+        "now_depends_on": [
+         "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java"
+        ],
+        "still_imports_subject": false
+       },
+       {
+        "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+        "moved": true,
+        "now_depends_on": [
+         "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "federation/ldap/src/main/java/org/keycloak/storage/ldap/mappers/membership/group/GroupLDAPStorageMapper.java",
+       "model/jpa/src/main/java/org/keycloak/models/jpa/JpaRealmProvider.java",
+       "model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+       "model/storage-private/src/main/java/org/keycloak/storage/datastore/DefaultExportImportManager.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+       "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+       "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+       "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java"
+      ],
+      "measured": {
+       "after": 2,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java"
+      ],
+      "not_rerun": [
+       "crossing",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "2 of 8 listed dependents now depend on KeycloakModelUtilsApi.java instead of KeycloakModelUtils.java (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 1,
+       "calls_removed": 1,
+       "ccn_after": 19,
+       "ccn_before": 18,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 1/1 removed call names reappear; complexity 18 -> 19 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 0,
+       "errors_before": 0,
+       "excused": [],
+       "excused_count": 0,
+       "jdt_seconds": {
+        "after": 0.21,
+        "before": 0.84
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 1.2,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 6
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 6 unit(s) before and after: 0 new errors (0 before, 0 after, excused 0); import rule passed."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for keycloak (build environment not prepared for this commit)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "server-spi-private/src/test/java/org/keycloak/models/KeycloakModelUtilsTest.java",
+       "server-spi-private/src/test/java/org/keycloak/models/utils/KeycloakModelUtilsTest.java",
+       "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/util/KeycloakModelUtils.java"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (3 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "80a02ae79f534636",
+   "source": "llm",
+   "summary": "Add a stable interface with a static group-for-IdP-mapper entry point that delegates to KeycloakModelUtils, and point the two group mappers at it instead of KeycloakModelUtils.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 39775,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 3082,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.11037
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 39775,
+  "tokens_out": 3082,
+  "usd": 0.11037
+ },
+ "finding": {
+  "file": "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtils.java",
+  "id": "file:47065ebb",
+  "kind": "crossing",
+  "position": 2,
+  "title": "KeycloakModelUtils.java: crossing, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "e33133f299ec42c4",
+ "measured": {
+  "after": 2,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on 94ec569eb1",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 22,
+    "path": "server-spi-private/src/main/java/org/keycloak/models/utils/KeycloakModelUtilsApi.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 3,
+    "path": "services/src/main/java/org/keycloak/broker/oidc/mappers/AbstractClaimToGroupMapper.java",
+    "removed": 3,
+    "status": "modified"
+   },
+   {
+    "added": 3,
+    "path": "services/src/main/java/org/keycloak/broker/saml/mappers/AbstractAttributeToGroupMapper.java",
+    "removed": 3,
+    "status": "modified"
+   }
+  ],
+  "sha256": "104db2196c75fd8ccd9a2796c85ab310f80e3f3a5d675776bb2701b8a0c0c303"
+ },
+ "predicted": null,
+ "proof_hash": "1ca14ea1f51b700f",
+ "repo": {
+  "b_sha": "94ec569eb1fb59aa79f5a2dbd5d55621c9436717",
+  "name": "keycloak"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.061,
+   "G2": 0.0,
+   "G3": 0.002,
+   "G4": 0.001,
+   "G5": 1.27,
+   "G6": 0.006,
+   "G7": 0.004,
+   "G8": 0.003,
+   "reanalyze": 1.656
+  },
+  "seconds": 20.341
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + source-level compile",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for keycloak (build environment not prepared for this commit).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (3 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

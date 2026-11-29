@@ -1,0 +1,486 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java b/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java\n@@ -0,0 +1,155 @@\n+package de.tum.cit.aet.artemis.fileupload.web;\n+\n+import java.util.Optional;\n+import java.util.Set;\n+\n+import org.springframework.beans.factory.annotation.Value;\n+import org.springframework.context.annotation.Conditional;\n+import org.springframework.context.annotation.Lazy;\n+import org.springframework.http.ResponseEntity;\n+import org.springframework.web.bind.annotation.GetMapping;\n+import org.springframework.web.bind.annotation.PathVariable;\n+import org.springframework.web.bind.annotation.RequestMapping;\n+import org.springframework.web.bind.annotation.RestController;\n+\n+import de.tum.cit.aet.artemis.account.domain.User;\n+import de.tum.cit.aet.artemis.account.repository.UserRepository;\n+import de.tum.cit.aet.artemis.assessment.domain.Result;\n+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n+import de.tum.cit.aet.artemis.core.security.Role;\n+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n+import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;\n+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\n+import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\n+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\n+import de.tum.cit.aet.artemis.core.util.HeaderUtil;\n+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\n+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;\n+import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\n+import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;\n+\n+/**\n+ * REST controller for the file upload editor data.\n+ */\n+@Conditional(FileUploadEnabled.class)\n+@Lazy\n+@FeatureUsage(UserFeature.FILE_UPLOAD_EXERCISES)\n+@RestController\n+@RequestMapping(\"api/fileupload/\")\n+public class FileUploadEditorResource {\n+\n+    @Value(\"${jhipster.clientApp.name}\")\n+    private String applicationName;\n+\n+    private final AuthorizationCheckService authCheckService;\n+\n+    private final UserRepository userRepository;\n+\n+    private final StudentParticipationRepository studentParticipationRepository;\n+\n+    public FileUploadEditorResource(AuthorizationCheckService authCheckService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository) {\n+        this.authCheckService = authCheckService;\n+        this.userRepository = userRepository;\n+        this.studentParticipationRepository = studentParticipationRepository;\n+    }\n+\n+    private FileUploadExerciseAccessRights getAccessRights(FileUploadExercise exercise, User user) {\n+        return new FileUploadExerciseAccessRights(authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user),\n+                authCheckService.isAtLeastEditorForExercise(exercise, user), authCheckService.isAtLeastInstructorForExercise(exercise, user));\n+    }\n+\n+    private record FileUploadExerciseAccessRights(boolean isAtLeastTutor, boolean isAtLeastEditor, boolean isAtLeastInstructor) {\n+    }\n+\n+    /**\n+     * GET participations/:participationId/file-upload-editor : Returns the data needed for the file upload editor, which includes the participation, fileUploadSubmission with\n+     * answer if existing and the assessments if the submission was already submitted.\n+     *\n+     * @param participationId for which to find the data for the file upload editor\n+     * @return the ResponseEntity with the {@link FileUploadSubmissionDTO} as body\n+     */\n+    @GetMapping(\"participations/{participationId}/file-upload-editor\")\n+    @EnforceAtLeastStudent\n+    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(@PathVariable Long participationId) {\n+        return getDataForFileUpload(participationId, false);\n+    }\n+\n+    /**\n+     * Returns the file upload editor data for staff in the owning exercise.\n+     *\n+     * @param participationId the participation to view\n+     * @return the staff editor data and capabilities\n+     */\n+    @GetMapping(\"participations/{participationId}/file-upload-editor/for-staff\")\n+    @EnforceAtLeastStudent\n+    @ManualConfig\n+    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUploadForStaff(@PathVariable Long participationId) {\n+        return getDataForFileUpload(participationId, true);\n+    }\n+\n+    private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {\n+        StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);\n+        User user = userRepository.getUserWithAuthorities();\n+        if (staffView) {\n+            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);\n+        }\n+        FileUploadExercise fileUploadExercise;\n+        if (participation.getExercise() instanceof FileUploadExercise) {\n+            fileUploadExercise = (FileUploadExercise) participation.getExercise();\n+            // make sure sensitive information are not sent to the client\n+            fileUploadExercise.filterSensitiveInformation();\n+        }\n+        else {\n+            return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, \"fileUploadExercise\", \"wrongExerciseType\",\n+                    \"The exercise of the participation is not a file upload exercise.\")).body(null);\n+        }\n+\n+        boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);\n+        var accessRights = getAccessRights(fileUploadExercise, user);\n+\n+        if (!staffView && !isOwner) {\n+            throw new AccessForbiddenException(\"participation\", participationId);\n+        }\n+\n+        Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();\n+        FileUploadSubmission fileUploadSubmission = optionalSubmission.orElseGet(() -> {\n+            FileUploadSubmission tempSubmission = new FileUploadSubmission();\n+            tempSubmission.setParticipation(participation);\n+            return tempSubmission;\n+        });\n+\n+        // make sure only the latest submission and latest result is sent to the client\n+        participation.setSubmissions(null);\n+\n+        if (fileUploadSubmission.getLatestResult() != null) {\n+            // do not send the feedback to the client\n+            // if the assessment is not finished\n+            boolean assessmentUnfinished = fileUploadSubmission.getLatestResult().getCompletionDate() == null || fileUploadSubmission.getLatestResult().getAssessor() == null;\n+            // or the assessment due date isn't over yet\n+            boolean assessmentDueDateNotOver = !ExerciseDateService.isAfterAssessmentDueDate(fileUploadExercise);\n+\n+            if (assessmentUnfinished || assessmentDueDateNotOver) {\n+                fileUploadSubmission.setResults(Set.of());\n+            }\n+        }\n+\n+        // do not send the assessor information to students\n+        if (fileUploadSubmission.getLatestResult() != null) {\n+            Result result = fileUploadSubmission.getLatestResult();\n+            if (!staffView) {\n+                result.filterSensitiveInformation();\n+            }\n+            else if (result.getAssessor() != null) {\n+                result.setAssessor(userRepository.findByIdElseThrow(result.getAssessor().getId()));\n+            }\n+        }\n+\n+        // Tutors must not see the student behind a submission of somebody else (double-blind); instructors and the owner may.\n+        boolean includeParticipant = !staffView || isOwner || accessRights.isAtLeastInstructor();\n+        return ResponseEntity.ok(FileUploadSubmissionDTO.ofForEditor(fileUploadSubmission, isOwner, accessRights.isAtLeastTutor(), accessRights.isAtLeastEditor(),\n+                accessRights.isAtLeastInstructor(), includeParticipant));\n+    }\n+}\ndiff --git a/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java b/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java\n--- a/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java\n+++ b/src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java\n@@ -31,10 +31,8 @@\n import de.tum.cit.aet.artemis.assessment.domain.Result;\n import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;\n import de.tum.cit.aet.artemis.core.config.Constants;\n-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\n import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;\n import de.tum.cit.aet.artemis.core.exception.EmptyFileException;\n-import de.tum.cit.aet.artemis.core.security.Role;\n import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\n import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;\n import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;\n@@ -51,7 +49,6 @@\n import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;\n import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\n import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;\n-import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;\n import de.tum.cit.aet.artemis.exercise.web.AbstractSubmissionResource;\n import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;\n import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\n@@ -61,7 +58,6 @@\n import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;\n import de.tum.cit.aet.artemis.fileupload.repository.FileUploadSubmissionRepository;\n import de.tum.cit.aet.artemis.fileupload.service.FileUploadSubmissionService;\n-import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;\n \n /**\n  * REST controller for managing FileUploadSubmission.\n@@ -93,20 +89,16 @@\n \n     private final Optional<ExamSubmissionApi> examSubmissionApi;\n \n-    private final SingleUserNotificationService singleUserNotificationService;\n-\n     public FileUploadSubmissionResource(SubmissionRepository submissionRepository, FileUploadSubmissionService fileUploadSubmissionService,\n             FileUploadExerciseRepository fileUploadExerciseRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,\n             ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, Optional<ExamSubmissionApi> examSubmissionApi,\n-            StudentParticipationRepository studentParticipationRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository,\n-            SingleUserNotificationService singleUserNotificationService) {\n+            StudentParticipationRepository studentParticipationRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository) {\n         super(submissionRepository, authCheckService, userRepository, exerciseRepository, fileUploadSubmissionService, studentParticipationRepository);\n         this.fileUploadSubmissionService = fileUploadSubmissionService;\n         this.fileUploadExerciseRepository = fileUploadExerciseRepository;\n         this.gradingCriterionRepository = gradingCriterionRepository;\n         this.examSubmissionApi = examSubmissionApi;\n         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;\n-        this.singleUserNotificationService = singleUserNotificationService;\n     }\n \n     /**\n@@ -360,95 +352,6 @@\n     }\n \n     /**\n-     * GET participations/:participationId/file-upload-editor : Returns the data needed for the file upload editor, which includes the participation, fileUploadSubmission with\n-     * answer if existing and the assessments if the submission was already submitted.\n-     *\n-     * @param participationId for which to find the data for the file upload editor\n-     * @return the ResponseEntity with the {@link FileUploadSubmissionDTO} as body\n-     */\n-    @GetMapping(\"participations/{participationId}/file-upload-editor\")\n-    @EnforceAtLeastStudent\n-    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(@PathVariable Long participationId) {\n-        return getDataForFileUpload(participationId, false);\n-    }\n-\n-    /**\n-     * Returns the file upload editor data for staff in the owning exercise.\n-     *\n-     * @param participationId the participation to view\n-     * @return the staff editor data and capabilities\n-     */\n-    @GetMapping(\"participations/{participationId}/file-upload-editor/for-staff\")\n-    @EnforceAtLeastStudent\n-    @ManualConfig\n-    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUploadForStaff(@PathVariable Long participationId) {\n-        return getDataForFileUpload(participationId, true);\n-    }\n-\n-    private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {\n-        StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);\n-        User user = userRepository.getUserWithAuthorities();\n-        if (staffView) {\n-            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);\n-        }\n-        FileUploadExercise fileUploadExercise;\n-        if (participation.getExercise() instanceof FileUploadExercise) {\n-            fileUploadExercise = (FileUploadExercise) participation.getExercise();\n-            // make sure sensitive information are not sent to the client\n-            fileUploadExercise.filterSensitiveInformation();\n-        }\n-        else {\n-            return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, \"fileUploadExercise\", \"wrongExerciseType\",\n-                    \"The exercise of the participation is not a file upload exercise.\")).body(null);\n-        }\n-\n-        boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);\n-        var accessRights = getAccessRights(fileUploadExercise, user);\n-\n-        if (!staffView && !isOwner) {\n-            throw new AccessForbiddenException(\"participation\", participationId);\n-        }\n-\n-        Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();\n-        FileUploadSubmission fileUploadSubmission = optionalSubmission.orElseGet(() -> {\n-            FileUploadSubmission tempSubmission = new FileUploadSubmission();\n-            tempSubmission.setParticipation(participation);\n-            return tempSubmission;\n-        });\n-\n-        // make sure only the latest submission and latest result is sent to the client\n-        participation.setSubmissions(null);\n-\n-        if (fileUploadSubmission.getLatestResult() != null) {\n-            // do not send the feedback to the client\n-            // if the assessment is not finished\n-            boolean assessmentUnfinished = fileUploadSubmission.getLatestResult().getCompletionDate() == null || fileUploadSubmission.getLatestResult().getAssessor() == null;\n-            // or the assessment due date isn't over yet\n-            boolean assessmentDueDateNotOver = !ExerciseDateService.isAfterAssessmentDueDate(fileUploadExercise);\n-\n-            if (assessmentUnfinished || assessmentDueDateNotOver) {\n-                fileUploadSubmission.setResults(Set.of());\n-            }\n-        }\n-\n-        // do not send the assessor information to students\n-        if (fileUploadSubmission.getLatestResult() != null) {\n-            Result result = fileUploadSubmission.getLatestResult();\n-            if (!staffView) {\n-                result.filterSensitiveInformation();\n-            }\n-            else if (result.getAssessor() != null) {\n-                result.setAssessor(userRepository.findByIdElseThrow(result.getAssessor().getId()));\n-            }\n-        }\n-\n-        // Tutors must not see the student behind a submission of somebody else (double-blind); instructors and the owner may.\n-        boolean includeParticipant = !staffView || isOwner || accessRights.isAtLeastInstructor();\n-        return ResponseEntity.ok(FileUploadSubmissionDTO.ofForEditor(fileUploadSubmission, isOwner, accessRights.isAtLeastTutor(), accessRights.isAtLeastEditor(),\n-                accessRights.isAtLeastInstructor(), includeParticipant));\n-    }\n-\n-    /**\n      * Throws IllegalArgumentException if the file length is over MAX_SUBMISSION_FILE_SIZE.\n      *\n      * @param file the file in the file upload submission\n",
+   "edits": [
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "method": "getDataForFileUpload",
+     "op": "delete_method",
+     "start_line": 371
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "method": "getDataForFileUploadForStaff",
+     "op": "delete_method",
+     "start_line": 384
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "method": "getDataForFileUpload",
+     "op": "delete_method",
+     "start_line": 388
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "method": "FileUploadSubmissionResource",
+     "new_source": "public FileUploadSubmissionResource(SubmissionRepository submissionRepository, FileUploadSubmissionService fileUploadSubmissionService,\n            FileUploadExerciseRepository fileUploadExerciseRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,\n            ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, Optional<ExamSubmissionApi> examSubmissionApi,\n            StudentParticipationRepository studentParticipationRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository) {\n        super(submissionRepository, authCheckService, userRepository, exerciseRepository, fileUploadSubmissionService, studentParticipationRepository);\n        this.fileUploadSubmissionService = fileUploadSubmissionService;\n        this.fileUploadExerciseRepository = fileUploadExerciseRepository;\n        this.gradingCriterionRepository = gradingCriterionRepository;\n        this.examSubmissionApi = examSubmissionApi;\n        this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;\n    }",
+     "op": "replace_method",
+     "start_line": 98
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "method": "singleUserNotificationService",
+     "op": "delete_method",
+     "start_line": 96
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+     "imports": [
+      "de.tum.cit.aet.artemis.core.security.Role",
+      "de.tum.cit.aet.artemis.core.exception.AccessForbiddenException",
+      "de.tum.cit.aet.artemis.exercise.service.ExerciseDateService",
+      "de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+     "op": "create_file",
+     "source": "package de.tum.cit.aet.artemis.fileupload.web;\n\nimport java.util.Optional;\nimport java.util.Set;\n\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.context.annotation.Conditional;\nimport org.springframework.context.annotation.Lazy;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PathVariable;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport de.tum.cit.aet.artemis.account.domain.User;\nimport de.tum.cit.aet.artemis.account.repository.UserRepository;\nimport de.tum.cit.aet.artemis.assessment.domain.Result;\nimport de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;\nimport de.tum.cit.aet.artemis.core.security.Role;\nimport de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;\nimport de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;\nimport de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;\nimport de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;\nimport de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;\nimport de.tum.cit.aet.artemis.core.util.HeaderUtil;\nimport de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;\nimport de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;\nimport de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;\nimport de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;\nimport de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;\nimport de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;\n\n/**\n * REST controller for the file upload editor data.\n */\n@Conditional(FileUploadEnabled.class)\n@Lazy\n@FeatureUsage(UserFeature.FILE_UPLOAD_EXERCISES)\n@RestController\n@RequestMapping(\"api/fileupload/\")\npublic class FileUploadEditorResource {\n\n    @Value(\"${jhipster.clientApp.name}\")\n    private String applicationName;\n\n    private final AuthorizationCheckService authCheckService;\n\n    private final UserRepository userRepository;\n\n    private final StudentParticipationRepository studentParticipationRepository;\n\n    public FileUploadEditorResource(AuthorizationCheckService authCheckService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository) {\n        this.authCheckService = authCheckService;\n        this.userRepository = userRepository;\n        this.studentParticipationRepository = studentParticipationRepository;\n    }\n\n    private FileUploadExerciseAccessRights getAccessRights(FileUploadExercise exercise, User user) {\n        return new FileUploadExerciseAccessRights(authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user),\n                authCheckService.isAtLeastEditorForExercise(exercise, user), authCheckService.isAtLeastInstructorForExercise(exercise, user));\n    }\n\n    private record FileUploadExerciseAccessRights(boolean isAtLeastTutor, boolean isAtLeastEditor, boolean isAtLeastInstructor) {\n    }\n\n    /**\n     * GET participations/:participationId/file-upload-editor : Returns the data needed for the file upload editor, which includes the participation, fileUploadSubmission with\n     * answer if existing and the assessments if the submission was already submitted.\n     *\n     * @param participationId for which to find the data for the file upload editor\n     * @return the ResponseEntity with the {@link FileUploadSubmissionDTO} as body\n     */\n    @GetMapping(\"participations/{participationId}/file-upload-editor\")\n    @EnforceAtLeastStudent\n    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(@PathVariable Long participationId) {\n        return getDataForFileUpload(participationId, false);\n    }\n\n    /**\n     * Returns the file upload editor data for staff in the owning exercise.\n     *\n     * @param participationId the participation to view\n     * @return the staff editor data and capabilities\n     */\n    @GetMapping(\"participations/{participationId}/file-upload-editor/for-staff\")\n    @EnforceAtLeastStudent\n    @ManualConfig\n    public ResponseEntity<FileUploadSubmissionDTO> getDataForFileUploadForStaff(@PathVariable Long participationId) {\n        return getDataForFileUpload(participationId, true);\n    }\n\n    private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {\n        StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);\n        User user = userRepository.getUserWithAuthorities();\n        if (staffView) {\n            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);\n        }\n        FileUploadExercise fileUploadExercise;\n        if (participation.getExercise() instanceof FileUploadExercise) {\n            fileUploadExercise = (FileUploadExercise) participation.getExercise();\n            // make sure sensitive information are not sent to the client\n            fileUploadExercise.filterSensitiveInformation();\n        }\n        else {\n            return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, \"fileUploadExercise\", \"wrongExerciseType\",\n                    \"The exercise of the participation is not a file upload exercise.\")).body(null);\n        }\n\n        boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);\n        var accessRights = getAccessRights(fileUploadExercise, user);\n\n        if (!staffView && !isOwner) {\n            throw new AccessForbiddenException(\"participation\", participationId);\n        }\n\n        Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();\n        FileUploadSubmission fileUploadSubmission = optionalSubmission.orElseGet(() -> {\n            FileUploadSubmission tempSubmission = new FileUploadSubmission();\n            tempSubmission.setParticipation(participation);\n            return tempSubmission;\n        });\n\n        // make sure only the latest submission and latest result is sent to the client\n        participation.setSubmissions(null);\n\n        if (fileUploadSubmission.getLatestResult() != null) {\n            // do not send the feedback to the client\n            // if the assessment is not finished\n            boolean assessmentUnfinished = fileUploadSubmission.getLatestResult().getCompletionDate() == null || fileUploadSubmission.getLatestResult().getAssessor() == null;\n            // or the assessment due date isn't over yet\n            boolean assessmentDueDateNotOver = !ExerciseDateService.isAfterAssessmentDueDate(fileUploadExercise);\n\n            if (assessmentUnfinished || assessmentDueDateNotOver) {\n                fileUploadSubmission.setResults(Set.of());\n            }\n        }\n\n        // do not send the assessor information to students\n        if (fileUploadSubmission.getLatestResult() != null) {\n            Result result = fileUploadSubmission.getLatestResult();\n            if (!staffView) {\n                result.filterSensitiveInformation();\n            }\n            else if (result.getAssessor() != null) {\n                result.setAssessor(userRepository.findByIdElseThrow(result.getAssessor().getId()));\n            }\n        }\n\n        // Tutors must not see the student behind a submission of somebody else (double-blind); instructors and the owner may.\n        boolean includeParticipant = !staffView || isOwner || accessRights.isAtLeastInstructor();\n        return ResponseEntity.ok(FileUploadSubmissionDTO.ofForEditor(fileUploadSubmission, isOwner, accessRights.isAtLeastTutor(), accessRights.isAtLeastEditor(),\n                accessRights.isAtLeastInstructor(), includeParticipant));\n    }\n}"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 156,
+      "edits": 7,
+      "files": [
+       {
+        "added": 155,
+        "path": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 1,
+        "path": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+        "removed": 98,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 98
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "7 edit(s) applied to 2 file(s) (+156 / -98 lines); no new syntax errors; git apply --check accepts the diff on d8fc451956."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "src/main/java/de/tum/cit/aet/artemis/core/service/AuthorizationCheckService.java",
+       "src/main/java/de/tum/cit/aet/artemis/exercise/service/ExerciseDateService.java",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/service/FileUploadSubmissionService.java",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/notification/service/notifications/SingleUserNotificationService.java"
+      ],
+      "allowed_new_dirs": [
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/*",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/service",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/web"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 254,
+      "files": [
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java"
+      ],
+      "strategy": "split_controller"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 254 changed lines, all inside the finding's allowed files (5 allowed, caps 12 files / 4 new / 1500 lines for split_controller)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "detectors_cleared": [
+       "promiscuous_controller"
+      ],
+      "lead": [
+       "promiscuous_controller",
+       "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java"
+      ],
+      "measured": {
+       "after": 5,
+       "before": 7,
+       "metric": "routes"
+      },
+      "not_rerun": [
+       "modularity_violation"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "Re-analysis no longer finds the promiscuous_controller: routes 7 -> 5, and no new promiscuous_controller appears; the card keeps modularity_violation."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 11,
+       "before": 11
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 11 -> 11 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 31,
+       "calls_removed": 31,
+       "ccn_after": 45,
+       "ccn_before": 43,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 4,
+       "literals_removed": 4,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 4/4 removed string literals and 31/31 removed call names reappear; complexity 43 -> 45 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 7,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+        "security": 0
+       },
+       {
+        "endpoints": 7,
+        "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+        "security": 7
+       }
+      ],
+      "moved": 2
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "7 endpoint(s) exist exactly once after the patch (2 moved to another file) with their annotations, signatures and guards; 7 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "passed",
+      "jdt": {
+       "errors_after": 100,
+       "errors_before": 87,
+       "excused": [
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+         "line": 77,
+         "message": "The method getDataForFileUpload(Long, boolean) from the type FileUploadEditorResource refers to the missing type ResponseEntity",
+         "reason": "ResponseEntity is a library type (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+         "line": 90,
+         "message": "The method getDataForFileUpload(Long, boolean) from the type FileUploadEditorResource refers to the missing type ResponseEntity",
+         "reason": "ResponseEntity is a library type (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 20,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 21,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 22,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 23,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 24,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 25,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 26,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 27,
+         "message": "The import org.springframework cannot be resolved",
+         "reason": "library import org.springframework (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 65,
+         "message": "Conditional cannot be resolved to a type",
+         "reason": "Conditional is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 66,
+         "message": "Lazy cannot be resolved to a type",
+         "reason": "Lazy is imported from library org.springframework.context.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 68,
+         "message": "RestController cannot be resolved to a type",
+         "reason": "RestController is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 69,
+         "message": "RequestMapping cannot be resolved to a type",
+         "reason": "RequestMapping is imported from library org.springframework.web.bind.annotation (no jars on the class path)"
+        },
+        {
+         "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+         "line": 79,
+         "message": "Value cannot be resolved to a type",
+         "reason": "Value is imported from library org.springframework.beans.factory.annotation (no jars on the class path)"
+        }
+       ],
+       "excused_count": 15,
+       "jdt_seconds": {
+        "after": 0.8,
+        "before": 1.78
+       },
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 2.7,
+       "status": "ok",
+       "tool_version": "jdt-check 1 src_sha256=28ba1701a642ec5ddcd2e7b519ebd810a86823e7ee668eb76f8f070399b8d109 jdt_jar_sha256=f555e71c215e0d564aad3b8386c508a7ef97e10e65f2a624d7863cc98cbebc81 (JDT compliance 23)",
+       "units_checked": 2
+      },
+      "new_errors": [],
+      "tools": [
+       "JDT"
+      ]
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "JDT compiled 2 unit(s) before and after: 0 new errors (87 before, 100 after, excused 15); import rule passed."
+    },
+    {
+     "evidence": {
+      "errors": [],
+      "gradle": "9.9.2",
+      "jdk": "25.0.5.1",
+      "reason": "",
+      "seconds": 5.3,
+      "status": "passed",
+      "task": "./gradlew compileJava -x webapp --console=plain --offline"
+     },
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "passed",
+     "summary": "./gradlew compileJava -x webapp --console=plain --offline passed on the patched tree in 5 s (JDK 25.0.5.1)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [
+    {
+     "from": "FileUploadSubmissionResource.getDataForFileUpload",
+     "to": "FileUploadEditorResource.getDataForFileUpload"
+    },
+    {
+     "from": "FileUploadSubmissionResource.getDataForFileUploadForStaff",
+     "to": "FileUploadEditorResource.getDataForFileUploadForStaff"
+    }
+   ],
+   "n": 1,
+   "prompt_sha": "60cf399d26f2962d",
+   "source": "llm",
+   "summary": "Move the two file-upload-editor endpoints into a new FileUploadEditorResource and drop the unused SingleUserNotificationService and ExerciseDateService from the old controller, leaving 5 routes with 2 services and 2 routes with 1 service.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 32503,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 5564,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.120646
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 32503,
+  "tokens_out": 5564,
+  "usd": 0.120646
+ },
+ "finding": {
+  "file": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+  "id": "file:4354d112",
+  "kind": "promiscuous_controller",
+  "position": 1,
+  "title": "FileUploadSubmissionResource.java: promiscuous controller, hidden coupling"
+ },
+ "fix": "split_controller",
+ "judge_hash": "fcf9b103a05205f1",
+ "measured": {
+  "after": 5,
+  "before": 7,
+  "card_keeps": [],
+  "detectors_cleared": [
+   "promiscuous_controller"
+  ],
+  "metric": "routes",
+  "not_rerun": [
+   "modularity_violation"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "Spring wiring at runtime",
+  "history-based detectors (co-change) were not re-run"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on d8fc451956",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 155,
+    "path": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadEditorResource.java",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 1,
+    "path": "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadSubmissionResource.java",
+    "removed": 98,
+    "status": "modified"
+   }
+  ],
+  "sha256": "7f4280a661ed2ad945da0829d9ff3c7d9902e42402ced859bb6025719333cf58"
+ },
+ "predicted": null,
+ "proof_hash": "5fdab7909747e9c6",
+ "repo": {
+  "b_sha": "d8fc4519563de28366e80edd77d2020a2c7a5157",
+  "name": "artemis"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.109,
+   "G2": 0.006,
+   "G3": 0.0,
+   "G4": 0.001,
+   "G5": 2.695,
+   "G6": 0.02,
+   "G7": 0.098,
+   "G8": 5.282,
+   "reanalyze": 1.419
+  },
+  "seconds": 38.642
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + compiled (Gradle, JDK 25)",
+  "level": 3,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

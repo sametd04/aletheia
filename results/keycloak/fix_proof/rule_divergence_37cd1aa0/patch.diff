@@ -1,0 +1,14 @@
+diff --git a/server-spi-private/pom.xml b/server-spi-private/pom.xml
+--- a/server-spi-private/pom.xml
++++ b/server-spi-private/pom.xml
+@@ -95,6 +95,10 @@
+             <artifactId>hamcrest</artifactId>
+             <scope>test</scope>
+         </dependency>
++        <dependency>
++            <groupId>org.keycloak</groupId>
++            <artifactId>keycloak-common</artifactId>
++        </dependency>
+     </dependencies>
+ 
+     <build>

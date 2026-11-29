@@ -1,0 +1,494 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/@n8n/api-types/src/frontend-settings.ts b/packages/@n8n/api-types/src/frontend-settings.ts\n--- a/packages/@n8n/api-types/src/frontend-settings.ts\n+++ b/packages/@n8n/api-types/src/frontend-settings.ts\n@@ -1,514 +1,2 @@\n-import type { LogLevel, WorkflowSettings } from 'n8n-workflow';\n \n-import type { AgentSandboxEgressPolicy } from './agents/agent-json-config.schema';\n-import type {\n-\tChatHubLLMProvider,\n-\tChatHubSemanticSearchSettings,\n-\tChatProviderSettingsDto,\n-} from './chat-hub';\n-import type { QuickConnectOption } from './quick-connect';\n-import type { InboxSettings } from './inbox';\n-import type { InsightsDateRange } from './schemas/insights.schema';\n-import type { WorkflowReviewsPolicy } from './workflow-reviews-policy';\n-\n-export interface IVersionNotificationSettings {\n-\tenabled: boolean;\n-\tendpoint: string;\n-\twhatsNewEnabled: boolean;\n-\twhatsNewEndpoint: string;\n-\tinfoUrl: string;\n-}\n-\n-export interface ITelemetryClientConfig {\n-\turl: string;\n-\tkey: string;\n-\tproxy: string;\n-\tsourceConfig: string;\n-}\n-\n-export interface ITelemetrySettings {\n-\tenabled: boolean;\n-\tconfig?: ITelemetryClientConfig;\n-}\n-\n-export const AuthenticationMethod = {\n-\tEmail: 'email',\n-\tLdap: 'ldap',\n-\tSaml: 'saml',\n-\tOidc: 'oidc',\n-\tTokenExchange: 'token-exchange',\n-} as const;\n-\n-export type AuthenticationMethod = (typeof AuthenticationMethod)[keyof typeof AuthenticationMethod];\n-\n-export interface IUserManagementSettings {\n-\tquota: number;\n-\tshowSetupOnFirstLoad?: boolean;\n-\tsmtpSetup: boolean;\n-\tauthenticationMethod: AuthenticationMethod;\n-\tpasswordMinLength: number;\n-}\n-\n-export interface IEnterpriseSettings {\n-\tsharing: boolean;\n-\tldap: boolean;\n-\tsaml: boolean;\n-\toidc: boolean;\n-\tmfaEnforcement: boolean;\n-\tlogStreaming: boolean;\n-\tadvancedExecutionFilters: boolean;\n-\tvariables: boolean;\n-\tsourceControl: boolean;\n-\tauditLogs: boolean;\n-\texternalSecrets: boolean;\n-\tshowNonProdBanner: boolean;\n-\tdebugInEditor: boolean;\n-\tbinaryDataS3: boolean;\n-\tworkerView: boolean;\n-\tadvancedPermissions: boolean;\n-\tworkflowDiffs: boolean;\n-\tnamedVersions: boolean;\n-\tprovisioning: boolean;\n-\tprojects: {\n-\t\tteam: {\n-\t\t\tlimit: number;\n-\t\t};\n-\t};\n-\tcustomRoles: boolean;\n-\tpersonalSpacePolicy: boolean;\n-\tdataRedaction: boolean;\n-\totelCustomSpanAttributes: boolean;\n-\tworkflowReviews: boolean;\n-}\n-\n-export interface FrontendSettings {\n-\tsettingsMode?: 'public' | 'authenticated';\n-\tinE2ETests: boolean;\n-\tisDocker: boolean;\n-\tdatabaseType: 'sqlite' | 'postgresdb';\n-\tendpointForm: string;\n-\tendpointFormTest: string;\n-\tendpointFormWaiting: string;\n-\tendpointMcp: string;\n-\tendpointMcpTest: string;\n-\tendpointWebhook: string;\n-\tendpointWebhookTest: string;\n-\tendpointWebhookWaiting: string;\n-\tendpointHealth: string;\n-\thealthCheckTimeoutMs: number;\n-\tsaveDataErrorExecution: WorkflowSettings.SaveDataExecution;\n-\tsaveDataSuccessExecution: WorkflowSettings.SaveDataExecution;\n-\tsaveManualExecutions: boolean;\n-\tsaveExecutionProgress: boolean;\n-\texecutionTimeout: number;\n-\tmaxExecutionTimeout: number;\n-\tworkflowCallerPolicyDefaultOption: WorkflowSettings.CallerPolicy;\n-\texcludeNodes: string[];\n-\toauthCallbackUrls: {\n-\t\toauth1: string;\n-\t\toauth2: string;\n-\t};\n-\tjwksUri: string;\n-\ttimezone: string;\n-\turlBaseWebhook: string;\n-\turlBaseEditor: string;\n-\turlBaseWebhookTest: string;\n-\tversionCli: string;\n-\tnodeJsVersion: string;\n-\tnodeEnv: string | undefined;\n-\tconcurrency: number;\n-\tevaluationConcurrencyLimit: number;\n-\tauthCookie: {\n-\t\tsecure: boolean;\n-\t};\n-\tbinaryDataMode: 'default' | 'filesystem' | 's3' | 'azure' | 'database';\n-\treleaseChannel: 'stable' | 'beta' | 'nightly' | 'dev' | 'rc';\n-\tn8nMetadata?: {\n-\t\tuserId?: string;\n-\t\t[key: string]: string | number | undefined;\n-\t};\n-\tversionNotifications: IVersionNotificationSettings;\n-\tdynamicBanners: {\n-\t\tendpoint: string;\n-\t\tenabled: boolean;\n-\t\tfilters: {\n-\t\t\tpublishedWorkflowCount: number;\n-\t\t};\n-\t};\n-\tinstanceId: string;\n-\t/** Random ID of this install, for telemetry. Absent while the process has none. */\n-\tinstallId?: string;\n-\ttelemetry: ITelemetrySettings;\n-\tposthog: {\n-\t\tenabled: boolean;\n-\t\tapiHost: string;\n-\t\tapiKey: string;\n-\t\tdisableSessionRecording: boolean;\n-\t\tdebug: boolean;\n-\t\tproxy: string;\n-\t};\n-\tdataTables: {\n-\t\tmaxSize: number;\n-\t};\n-\tpersonalizationSurveyEnabled: boolean;\n-\tdefaultLocale: string;\n-\tuserManagement: IUserManagementSettings;\n-\tsso: {\n-\t\tmanagedByEnv: boolean;\n-\t\tsaml: {\n-\t\t\tloginLabel: string;\n-\t\t\tloginEnabled: boolean;\n-\t\t};\n-\t\toidc: {\n-\t\t\tloginEnabled: boolean;\n-\t\t\tloginUrl: string;\n-\t\t\tcallbackUrl: string;\n-\t\t};\n-\t\tldap: {\n-\t\t\tloginLabel: string;\n-\t\t\tloginEnabled: boolean;\n-\t\t};\n-\t};\n-\tlogStreaming: {\n-\t\tmanagedByEnv: boolean;\n-\t};\n-\tpublicApi: {\n-\t\tenabled: boolean;\n-\t\tlatestVersion: number;\n-\t\tpath: string;\n-\t\tswaggerUi: {\n-\t\t\tenabled: boolean;\n-\t\t};\n-\t};\n-\tworkflowTagsDisabled: boolean;\n-\tworkflowsAutosaveDisabled: boolean;\n-\tworkflowsGroupsWithTriggersEnabled: boolean;\n-\tworkflowsGroupsWithManyBoundariesEnabled: boolean;\n-\tuseWorkflowPublicationService: boolean;\n-\tlogLevel: LogLevel;\n-\thiringBannerEnabled: boolean;\n-\tpreviewMode: boolean;\n-\ttemplates: {\n-\t\tenabled: boolean;\n-\t\thost: string;\n-\t};\n-\texecutionMode: 'regular' | 'queue';\n-\t/** Whether multi-main mode is enabled and licensed for this main instance. */\n-\tisMultiMain: boolean;\n-\tpushBackend: 'sse' | 'websocket';\n-\tcommunityNodesEnabled: boolean;\n-\tunverifiedCommunityNodesEnabled: boolean;\n-\tcommunityNodesManagedByEnv: boolean;\n-\taiAssistant: {\n-\t\tenabled: boolean;\n-\t\tsetup: boolean;\n-\t\tcloudUbbEnabled: boolean;\n-\t};\n-\t/**\n-\t * @deprecated Gates the AI Transform node's code generation. No longer gates\n-\t * the Code node's \"Ask AI\" tab, which is hidden. Removed in v3.\n-\t */\n-\taskAi: {\n-\t\tenabled: boolean;\n-\t};\n-\taiBuilder: {\n-\t\tenabled: boolean;\n-\t\tsetup: boolean;\n-\t};\n-\tdeployment: {\n-\t\ttype: string;\n-\t};\n-\tallowedModules: {\n-\t\tbuiltIn?: string[];\n-\t\texternal?: string[];\n-\t};\n-\tenterprise: IEnterpriseSettings;\n-\thideUsagePage: boolean;\n-\tlicense: {\n-\t\tplanName?: string;\n-\t\tconsumerId: string;\n-\t\tenvironment: 'development' | 'production' | 'staging';\n-\t};\n-\tvariables: {\n-\t\tlimit: number;\n-\t};\n-\tmfa: {\n-\t\tenabled: boolean;\n-\t\tenforced: boolean;\n-\t};\n-\tworkflowReviews?: WorkflowReviewsPolicy;\n-\tinbox?: InboxSettings;\n-\tfolders: {\n-\t\tenabled: boolean;\n-\t};\n-\tworkerPools: {\n-\t\tenabled: boolean;\n-\t};\n-\tcollaboration: {\n-\t\tcrdt: 'off' | 'local' | 'server';\n-\t};\n-\tbanners: {\n-\t\tdismissed: string[];\n-\t};\n-\tworkflowHistory: {\n-\t\tpruneTime: number;\n-\t\tlicensePruneTime: number;\n-\t};\n-\taiCredits: {\n-\t\tenabled: boolean;\n-\t\tcredits: number;\n-\t\tsetup: boolean;\n-\t};\n-\taiGateway?: {\n-\t\tenabled: boolean;\n-\t\tbudget: number;\n-\t\tcloudUbbEnabled: boolean;\n-\t};\n-\tai: {\n-\t\tallowSendingParameterValues: boolean;\n-\t\t/** Whether n8n may train models on this instance's Assistant traces. */\n-\t\tallowModelTraining: boolean;\n-\t};\n-\taiPreferences: {\n-\t\tenabled: boolean;\n-\t\tmanagedByEnv: boolean;\n-\t};\n-\tpruning?: {\n-\t\tisEnabled: boolean;\n-\t\tmaxAge: number;\n-\t\tmaxCount: number;\n-\t};\n-\tsecurity: {\n-\t\tblockFileAccessToN8nFiles: boolean;\n-\t\t/**\n-\t\t * Origins allowed to exchange `postMessage` commands with the editor iframe.\n-\t\t * Empty means no restriction (any origin is accepted).\n-\t\t */\n-\t\tpostMessageAllowedOrigins: string[];\n-\t};\n-\tchatTrigger?: {\n-\t\tdisablePublicChat: boolean;\n-\t};\n-\teasyAIWorkflowOnboarded: boolean;\n-\tevaluation: {\n-\t\tquota: number;\n-\t\t/**\n-\t\t * Operator override (`N8N_EVAL_COLLECTIONS_ENABLED`) that force-enables the\n-\t\t * eval-collections surface. Surfaced here so the frontend gate works even\n-\t\t * when the in-browser PostHog client is disabled (telemetry off), where the\n-\t\t * `084_eval_collections` flag would otherwise never resolve.\n-\t\t */\n-\t\tcollectionsEnabled: boolean;\n-\t\t/**\n-\t\t * Operator override (`N8N_CONFIG_EVALS_ENABLED`) that force-enables the\n-\t\t * config-based evals surface. Surfaced here so the in-editor gate works\n-\t\t * even when the browser PostHog client is disabled (telemetry off), where\n-\t\t * the `088_config_evaluations` flag would otherwise never resolve.\n-\t\t */\n-\t\tconfigEvalsEnabled: boolean;\n-\t\t/**\n-\t\t * Operator override (`N8N_AGENT_EVALS_ENABLED`) that force-enables the\n-\t\t * agent-evals surface. Surfaced here so the frontend gate works even when\n-\t\t * the in-browser PostHog client is disabled (telemetry off), where the\n-\t\t * `101_agent_evals` flag would otherwise never resolve.\n-\t\t */\n-\t\tagentEvalsEnabled: boolean;\n-\t\t/**\n-\t\t * Operator override (`N8N_FORCE_AGENT_WORTH_TESTING`) that forces the\n-\t\t * \"Test your agent\" offer's capability check to pass regardless of the\n-\t\t * agent's actual model/tools/skills.\n-\t\t */\n-\t\tforceAgentWorthTesting: boolean;\n-\t};\n-\n-\t/** Backend modules that were initialized during startup. */\n-\tactiveModules: string[];\n-\tcanvasOnly: boolean;\n-\tenvFeatureFlags: N8nEnvFeatFlags;\n-\n-\t/**\n-\t * Which expression engine the editor evaluates expressions with\n-\t * (`N8N_EXPRESSION_ENGINE_FRONTEND`). Read at runtime rather than baked in at\n-\t * build time, so one image serves either engine. Independent of the engine the\n-\t * backend evaluates with, and never `vm`: isolated-vm is a native module.\n-\t */\n-\texpressionEngine: 'legacy' | 'quickjs';\n-}\n-\n-export type FrontendModuleSettings = {\n-\t/**\n-\t * Client settings for [insights](https://docs.n8n.io/insights/) module.\n-\t *\n-\t * - `summary`: Whether the summary banner should be shown.\n-\t * - `dashboard`: Whether the full dashboard should be shown.\n-\t * - `dateRanges`: Date range filters available to select.\n-\t */\n-\tinsights?: {\n-\t\tsummary: boolean;\n-\t\tdashboard: boolean;\n-\t\tdateRanges: InsightsDateRange[];\n-\t\tearliestDataDate: string | null;\n-\t};\n-\n-\t/**\n-\t * Client settings for MCP module.\n-\t */\n-\tmcp?: {\n-\t\t/** Whether MCP access is enabled in the instance. */\n-\t\tmcpAccessEnabled: boolean;\n-\t\t/** Whether MCP settings are managed via environment variables. */\n-\t\tmcpManagedByEnv: boolean;\n-\t\t/** Public URL of the instance MCP server endpoint. */\n-\t\tserverUrl?: string;\n-\t\t/** Whether newly created workflows are auto-exposed to MCP. */\n-\t\tautoExposeNewWorkflows: boolean;\n-\t\tpreferencesEnabled: boolean;\n-\t};\n-\n-\tskills?: {\n-\t\tskillSyncEnabled: boolean;\n-\t\tskillSyncManagedByEnv: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for the instance-reporting module. Present only when the\n-\t * module is enabled on this instance.\n-\t */\n-\t'instance-reporting'?: {\n-\t\t/** Whether a receiver is configured, i.e. whether reports are actually sent. */\n-\t\tenabled: boolean;\n-\t\t/** Minute of the UTC day the daily report fires at, as `HH:mm`. Absent when disabled. */\n-\t\treportTime?: string;\n-\t};\n-\n-\t/**\n-\t * Client settings for the encryption-key-manager module.\n-\t */\n-\t'encryption-key-manager'?: {\n-\t\t/** Whether encryption-key rotation (and its management UI) is enabled. */\n-\t\trotationEnabled: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for SCIM user-provisioning module.\n-\t */\n-\tscim?: {\n-\t\t/** Whether SCIM provisioning is enabled in the instance. */\n-\t\tscimEnabled: boolean;\n-\t\t/** Whether the instance has a SCIM token. */\n-\t\thasToken: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for Chat module.\n-\t */\n-\t'chat-hub'?: {\n-\t\tenabled: boolean;\n-\t\tproviders: Record<ChatHubLLMProvider, ChatProviderSettingsDto>;\n-\t\tsemanticSearch: ChatHubSemanticSearchSettings;\n-\t\tagentUploadMaxSizeMb: number;\n-\t};\n-\n-\t/**\n-\t * Client settings for instance AI module.\n-\t */\n-\t'instance-ai'?: {\n-\t\tenabled: boolean;\n-\t\tmcpConnectionsAvailable: boolean;\n-\t\tbrowserUseEnabled: boolean;\n-\t\tproxyEnabled: boolean;\n-\t\tcloudManaged: boolean;\n-\t\t/** Whether model, sandbox, and the explicit web-search decision are configured. */\n-\t\tsetupCompleted?: boolean;\n-\t\tsandboxEnabled: boolean;\n-\t\tworkflowBuilderAvailable: boolean;\n-\t\tsandboxUnavailableReason: string | null;\n-\t\t/** When true, orchestrator LLM step / workflow code debug is captured (`N8N_INSTANCE_AI_RUN_DEBUG_ENABLED`). */\n-\t\trunDebugEnabled: boolean;\n-\t\tworkflowSuggestionsEnabled: boolean;\n-\t\t/** Whether new threads can run on the n8n Assistant agent of the agents runtime. */\n-\t\tassistantAgentEnabled: boolean;\n-\t};\n-\n-\t/**\n-\t * Quick connect settings\n-\t */\n-\t'quick-connect'?: {\n-\t\toptions: QuickConnectOption[];\n-\t};\n-\n-\t/**\n-\t * Client settings for external secrets module.\n-\t */\n-\t'external-secrets'?: {\n-\t\t/** Whether multiple connections per vault type are enabled. */\n-\t\tmultipleConnections: boolean;\n-\t\t/** Whether project-scoped external secrets are enabled. */\n-\t\tforProjects: boolean;\n-\t\t/** Whether role-based access control for external secrets is enabled. */\n-\t\troleBasedAccess: boolean;\n-\t\t/** Whether system roles (admin, editor) have external secrets scopes. */\n-\t\tsystemRolesEnabled: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for the OpenTelemetry module.\n-\t */\n-\totel?: {\n-\t\t/** Whether OpenTelemetry tracing is enabled on this instance. */\n-\t\tenabled: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for the agents module.\n-\t */\n-\tagents?: {\n-\t\tenabled?: boolean;\n-\t\t/**\n-\t\t * Enabled agent sub-feature modules. Each token unlocks a specific\n-\t\t * capability inside the agents module (see the backend's\n-\t\t * `AGENTS_MODULE_NAMES` for the known set). Controlled via\n-\t\t * `N8N_AGENTS_MODULES`\n-\t\t */\n-\t\tmodules: string[];\n-\t\t/**\n-\t\t * Whether the agent knowledge base is enabled by the backend's\n-\t\t * `N8N_AGENTS_AI_SANDBOX_ENABLED` opt-in.\n-\t\t */\n-\t\tknowledgeBaseEnabled: boolean;\n-\t\t/** Whether Agent sandboxes are enabled on this instance. */\n-\t\tsandboxEnabled?: boolean;\n-\t\t/** Instance-level outbound internet policy for Agent sandboxes (`N8N_AGENTS_AI_SANDBOX_EGRESS_POLICY`). */\n-\t\tsandboxEgressPolicy?: AgentSandboxEgressPolicy;\n-\t\t/** Whether the AI Assistant proxy is available to the agents module. */\n-\t\tproxyEnabled: boolean;\n-\t};\n-\n-\t/**\n-\t * Client settings for the knowledge module.\n-\t */\n-\tknowledge?: {\n-\t\t/**\n-\t\t * The upload limits the backend enforces, so the editor can reject an\n-\t\t * upload with the same limits before the request. Configured through\n-\t\t * the `N8N_KNOWLEDGE_*` environment variables.\n-\t\t */\n-\t\tlimits: {\n-\t\t\t/** Largest single file, in bytes. */\n-\t\t\tmaxFileSizeBytes: number;\n-\t\t\t/** Most files in one upload request. */\n-\t\t\tmaxFilesPerUpload: number;\n-\t\t\t/** Most bytes one knowledge base can hold across all its files. */\n-\t\t\tmaxTotalSizeBytes: number;\n-\t\t};\n-\t\t/**\n-\t\t * Whether the operator turned collections on with\n-\t\t * `N8N_KNOWLEDGE_COLLECTIONS_ENABLED`. The editor combines it with the\n-\t\t * PostHog flag `KNOWLEDGE_COLLECTIONS_FLAG`.\n-\t\t */\n-\t\tcollectionsEnabled?: boolean;\n-\t};\n-};\n-\n-export type N8nEnvFeatFlagValue = boolean | string | number | undefined;\n-export type N8nEnvFeatFlags = Record<`N8N_ENV_FEAT_${Uppercase<string>}`, N8nEnvFeatFlagValue>;\n+export * from './frontend-settings.types';\ndiff --git a/packages/@n8n/api-types/src/frontend-settings.types.ts b/packages/@n8n/api-types/src/frontend-settings.types.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/@n8n/api-types/src/frontend-settings.types.ts\n@@ -0,0 +1,514 @@\n+import type { LogLevel, WorkflowSettings } from 'n8n-workflow';\n+\n+import type { AgentSandboxEgressPolicy } from './agents/agent-json-config.schema';\n+import type {\n+\tChatHubLLMProvider,\n+\tChatHubSemanticSearchSettings,\n+\tChatProviderSettingsDto,\n+} from './chat-hub';\n+import type { QuickConnectOption } from './quick-connect';\n+import type { InboxSettings } from './inbox';\n+import type { InsightsDateRange } from './schemas/insights.schema';\n+import type { WorkflowReviewsPolicy } from './workflow-reviews-policy';\n+\n+export interface IVersionNotificationSettings {\n+\tenabled: boolean;\n+\tendpoint: string;\n+\twhatsNewEnabled: boolean;\n+\twhatsNewEndpoint: string;\n+\tinfoUrl: string;\n+}\n+\n+export interface ITelemetryClientConfig {\n+\turl: string;\n+\tkey: string;\n+\tproxy: string;\n+\tsourceConfig: string;\n+}\n+\n+export interface ITelemetrySettings {\n+\tenabled: boolean;\n+\tconfig?: ITelemetryClientConfig;\n+}\n+\n+export const AuthenticationMethod = {\n+\tEmail: 'email',\n+\tLdap: 'ldap',\n+\tSaml: 'saml',\n+\tOidc: 'oidc',\n+\tTokenExchange: 'token-exchange',\n+} as const;\n+\n+export type AuthenticationMethod = (typeof AuthenticationMethod)[keyof typeof AuthenticationMethod];\n+\n+export interface IUserManagementSettings {\n+\tquota: number;\n+\tshowSetupOnFirstLoad?: boolean;\n+\tsmtpSetup: boolean;\n+\tauthenticationMethod: AuthenticationMethod;\n+\tpasswordMinLength: number;\n+}\n+\n+export interface IEnterpriseSettings {\n+\tsharing: boolean;\n+\tldap: boolean;\n+\tsaml: boolean;\n+\toidc: boolean;\n+\tmfaEnforcement: boolean;\n+\tlogStreaming: boolean;\n+\tadvancedExecutionFilters: boolean;\n+\tvariables: boolean;\n+\tsourceControl: boolean;\n+\tauditLogs: boolean;\n+\texternalSecrets: boolean;\n+\tshowNonProdBanner: boolean;\n+\tdebugInEditor: boolean;\n+\tbinaryDataS3: boolean;\n+\tworkerView: boolean;\n+\tadvancedPermissions: boolean;\n+\tworkflowDiffs: boolean;\n+\tnamedVersions: boolean;\n+\tprovisioning: boolean;\n+\tprojects: {\n+\t\tteam: {\n+\t\t\tlimit: number;\n+\t\t};\n+\t};\n+\tcustomRoles: boolean;\n+\tpersonalSpacePolicy: boolean;\n+\tdataRedaction: boolean;\n+\totelCustomSpanAttributes: boolean;\n+\tworkflowReviews: boolean;\n+}\n+\n+export interface FrontendSettings {\n+\tsettingsMode?: 'public' | 'authenticated';\n+\tinE2ETests: boolean;\n+\tisDocker: boolean;\n+\tdatabaseType: 'sqlite' | 'postgresdb';\n+\tendpointForm: string;\n+\tendpointFormTest: string;\n+\tendpointFormWaiting: string;\n+\tendpointMcp: string;\n+\tendpointMcpTest: string;\n+\tendpointWebhook: string;\n+\tendpointWebhookTest: string;\n+\tendpointWebhookWaiting: string;\n+\tendpointHealth: string;\n+\thealthCheckTimeoutMs: number;\n+\tsaveDataErrorExecution: WorkflowSettings.SaveDataExecution;\n+\tsaveDataSuccessExecution: WorkflowSettings.SaveDataExecution;\n+\tsaveManualExecutions: boolean;\n+\tsaveExecutionProgress: boolean;\n+\texecutionTimeout: number;\n+\tmaxExecutionTimeout: number;\n+\tworkflowCallerPolicyDefaultOption: WorkflowSettings.CallerPolicy;\n+\texcludeNodes: string[];\n+\toauthCallbackUrls: {\n+\t\toauth1: string;\n+\t\toauth2: string;\n+\t};\n+\tjwksUri: string;\n+\ttimezone: string;\n+\turlBaseWebhook: string;\n+\turlBaseEditor: string;\n+\turlBaseWebhookTest: string;\n+\tversionCli: string;\n+\tnodeJsVersion: string;\n+\tnodeEnv: string | undefined;\n+\tconcurrency: number;\n+\tevaluationConcurrencyLimit: number;\n+\tauthCookie: {\n+\t\tsecure: boolean;\n+\t};\n+\tbinaryDataMode: 'default' | 'filesystem' | 's3' | 'azure' | 'database';\n+\treleaseChannel: 'stable' | 'beta' | 'nightly' | 'dev' | 'rc';\n+\tn8nMetadata?: {\n+\t\tuserId?: string;\n+\t\t[key: string]: string | number | undefined;\n+\t};\n+\tversionNotifications: IVersionNotificationSettings;\n+\tdynamicBanners: {\n+\t\tendpoint: string;\n+\t\tenabled: boolean;\n+\t\tfilters: {\n+\t\t\tpublishedWorkflowCount: number;\n+\t\t};\n+\t};\n+\tinstanceId: string;\n+\t/** Random ID of this install, for telemetry. Absent while the process has none. */\n+\tinstallId?: string;\n+\ttelemetry: ITelemetrySettings;\n+\tposthog: {\n+\t\tenabled: boolean;\n+\t\tapiHost: string;\n+\t\tapiKey: string;\n+\t\tdisableSessionRecording: boolean;\n+\t\tdebug: boolean;\n+\t\tproxy: string;\n+\t};\n+\tdataTables: {\n+\t\tmaxSize: number;\n+\t};\n+\tpersonalizationSurveyEnabled: boolean;\n+\tdefaultLocale: string;\n+\tuserManagement: IUserManagementSettings;\n+\tsso: {\n+\t\tmanagedByEnv: boolean;\n+\t\tsaml: {\n+\t\t\tloginLabel: string;\n+\t\t\tloginEnabled: boolean;\n+\t\t};\n+\t\toidc: {\n+\t\t\tloginEnabled: boolean;\n+\t\t\tloginUrl: string;\n+\t\t\tcallbackUrl: string;\n+\t\t};\n+\t\tldap: {\n+\t\t\tloginLabel: string;\n+\t\t\tloginEnabled: boolean;\n+\t\t};\n+\t};\n+\tlogStreaming: {\n+\t\tmanagedByEnv: boolean;\n+\t};\n+\tpublicApi: {\n+\t\tenabled: boolean;\n+\t\tlatestVersion: number;\n+\t\tpath: string;\n+\t\tswaggerUi: {\n+\t\t\tenabled: boolean;\n+\t\t};\n+\t};\n+\tworkflowTagsDisabled: boolean;\n+\tworkflowsAutosaveDisabled: boolean;\n+\tworkflowsGroupsWithTriggersEnabled: boolean;\n+\tworkflowsGroupsWithManyBoundariesEnabled: boolean;\n+\tuseWorkflowPublicationService: boolean;\n+\tlogLevel: LogLevel;\n+\thiringBannerEnabled: boolean;\n+\tpreviewMode: boolean;\n+\ttemplates: {\n+\t\tenabled: boolean;\n+\t\thost: string;\n+\t};\n+\texecutionMode: 'regular' | 'queue';\n+\t/** Whether multi-main mode is enabled and licensed for this main instance. */\n+\tisMultiMain: boolean;\n+\tpushBackend: 'sse' | 'websocket';\n+\tcommunityNodesEnabled: boolean;\n+\tunverifiedCommunityNodesEnabled: boolean;\n+\tcommunityNodesManagedByEnv: boolean;\n+\taiAssistant: {\n+\t\tenabled: boolean;\n+\t\tsetup: boolean;\n+\t\tcloudUbbEnabled: boolean;\n+\t};\n+\t/**\n+\t * @deprecated Gates the AI Transform node's code generation. No longer gates\n+\t * the Code node's \"Ask AI\" tab, which is hidden. Removed in v3.\n+\t */\n+\taskAi: {\n+\t\tenabled: boolean;\n+\t};\n+\taiBuilder: {\n+\t\tenabled: boolean;\n+\t\tsetup: boolean;\n+\t};\n+\tdeployment: {\n+\t\ttype: string;\n+\t};\n+\tallowedModules: {\n+\t\tbuiltIn?: string[];\n+\t\texternal?: string[];\n+\t};\n+\tenterprise: IEnterpriseSettings;\n+\thideUsagePage: boolean;\n+\tlicense: {\n+\t\tplanName?: string;\n+\t\tconsumerId: string;\n+\t\tenvironment: 'development' | 'production' | 'staging';\n+\t};\n+\tvariables: {\n+\t\tlimit: number;\n+\t};\n+\tmfa: {\n+\t\tenabled: boolean;\n+\t\tenforced: boolean;\n+\t};\n+\tworkflowReviews?: WorkflowReviewsPolicy;\n+\tinbox?: InboxSettings;\n+\tfolders: {\n+\t\tenabled: boolean;\n+\t};\n+\tworkerPools: {\n+\t\tenabled: boolean;\n+\t};\n+\tcollaboration: {\n+\t\tcrdt: 'off' | 'local' | 'server';\n+\t};\n+\tbanners: {\n+\t\tdismissed: string[];\n+\t};\n+\tworkflowHistory: {\n+\t\tpruneTime: number;\n+\t\tlicensePruneTime: number;\n+\t};\n+\taiCredits: {\n+\t\tenabled: boolean;\n+\t\tcredits: number;\n+\t\tsetup: boolean;\n+\t};\n+\taiGateway?: {\n+\t\tenabled: boolean;\n+\t\tbudget: number;\n+\t\tcloudUbbEnabled: boolean;\n+\t};\n+\tai: {\n+\t\tallowSendingParameterValues: boolean;\n+\t\t/** Whether n8n may train models on this instance's Assistant traces. */\n+\t\tallowModelTraining: boolean;\n+\t};\n+\taiPreferences: {\n+\t\tenabled: boolean;\n+\t\tmanagedByEnv: boolean;\n+\t};\n+\tpruning?: {\n+\t\tisEnabled: boolean;\n+\t\tmaxAge: number;\n+\t\tmaxCount: number;\n+\t};\n+\tsecurity: {\n+\t\tblockFileAccessToN8nFiles: boolean;\n+\t\t/**\n+\t\t * Origins allowed to exchange `postMessage` commands with the editor iframe.\n+\t\t * Empty means no restriction (any origin is accepted).\n+\t\t */\n+\t\tpostMessageAllowedOrigins: string[];\n+\t};\n+\tchatTrigger?: {\n+\t\tdisablePublicChat: boolean;\n+\t};\n+\teasyAIWorkflowOnboarded: boolean;\n+\tevaluation: {\n+\t\tquota: number;\n+\t\t/**\n+\t\t * Operator override (`N8N_EVAL_COLLECTIONS_ENABLED`) that force-enables the\n+\t\t * eval-collections surface. Surfaced here so the frontend gate works even\n+\t\t * when the in-browser PostHog client is disabled (telemetry off), where the\n+\t\t * `084_eval_collections` flag would otherwise never resolve.\n+\t\t */\n+\t\tcollectionsEnabled: boolean;\n+\t\t/**\n+\t\t * Operator override (`N8N_CONFIG_EVALS_ENABLED`) that force-enables the\n+\t\t * config-based evals surface. Surfaced here so the in-editor gate works\n+\t\t * even when the browser PostHog client is disabled (telemetry off), where\n+\t\t * the `088_config_evaluations` flag would otherwise never resolve.\n+\t\t */\n+\t\tconfigEvalsEnabled: boolean;\n+\t\t/**\n+\t\t * Operator override (`N8N_AGENT_EVALS_ENABLED`) that force-enables the\n+\t\t * agent-evals surface. Surfaced here so the frontend gate works even when\n+\t\t * the in-browser PostHog client is disabled (telemetry off), where the\n+\t\t * `101_agent_evals` flag would otherwise never resolve.\n+\t\t */\n+\t\tagentEvalsEnabled: boolean;\n+\t\t/**\n+\t\t * Operator override (`N8N_FORCE_AGENT_WORTH_TESTING`) that forces the\n+\t\t * \"Test your agent\" offer's capability check to pass regardless of the\n+\t\t * agent's actual model/tools/skills.\n+\t\t */\n+\t\tforceAgentWorthTesting: boolean;\n+\t};\n+\n+\t/** Backend modules that were initialized during startup. */\n+\tactiveModules: string[];\n+\tcanvasOnly: boolean;\n+\tenvFeatureFlags: N8nEnvFeatFlags;\n+\n+\t/**\n+\t * Which expression engine the editor evaluates expressions with\n+\t * (`N8N_EXPRESSION_ENGINE_FRONTEND`). Read at runtime rather than baked in at\n+\t * build time, so one image serves either engine. Independent of the engine the\n+\t * backend evaluates with, and never `vm`: isolated-vm is a native module.\n+\t */\n+\texpressionEngine: 'legacy' | 'quickjs';\n+}\n+\n+export type FrontendModuleSettings = {\n+\t/**\n+\t * Client settings for [insights](https://docs.n8n.io/insights/) module.\n+\t *\n+\t * - `summary`: Whether the summary banner should be shown.\n+\t * - `dashboard`: Whether the full dashboard should be shown.\n+\t * - `dateRanges`: Date range filters available to select.\n+\t */\n+\tinsights?: {\n+\t\tsummary: boolean;\n+\t\tdashboard: boolean;\n+\t\tdateRanges: InsightsDateRange[];\n+\t\tearliestDataDate: string | null;\n+\t};\n+\n+\t/**\n+\t * Client settings for MCP module.\n+\t */\n+\tmcp?: {\n+\t\t/** Whether MCP access is enabled in the instance. */\n+\t\tmcpAccessEnabled: boolean;\n+\t\t/** Whether MCP settings are managed via environment variables. */\n+\t\tmcpManagedByEnv: boolean;\n+\t\t/** Public URL of the instance MCP server endpoint. */\n+\t\tserverUrl?: string;\n+\t\t/** Whether newly created workflows are auto-exposed to MCP. */\n+\t\tautoExposeNewWorkflows: boolean;\n+\t\tpreferencesEnabled: boolean;\n+\t};\n+\n+\tskills?: {\n+\t\tskillSyncEnabled: boolean;\n+\t\tskillSyncManagedByEnv: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for the instance-reporting module. Present only when the\n+\t * module is enabled on this instance.\n+\t */\n+\t'instance-reporting'?: {\n+\t\t/** Whether a receiver is configured, i.e. whether reports are actually sent. */\n+\t\tenabled: boolean;\n+\t\t/** Minute of the UTC day the daily report fires at, as `HH:mm`. Absent when disabled. */\n+\t\treportTime?: string;\n+\t};\n+\n+\t/**\n+\t * Client settings for the encryption-key-manager module.\n+\t */\n+\t'encryption-key-manager'?: {\n+\t\t/** Whether encryption-key rotation (and its management UI) is enabled. */\n+\t\trotationEnabled: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for SCIM user-provisioning module.\n+\t */\n+\tscim?: {\n+\t\t/** Whether SCIM provisioning is enabled in the instance. */\n+\t\tscimEnabled: boolean;\n+\t\t/** Whether the instance has a SCIM token. */\n+\t\thasToken: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for Chat module.\n+\t */\n+\t'chat-hub'?: {\n+\t\tenabled: boolean;\n+\t\tproviders: Record<ChatHubLLMProvider, ChatProviderSettingsDto>;\n+\t\tsemanticSearch: ChatHubSemanticSearchSettings;\n+\t\tagentUploadMaxSizeMb: number;\n+\t};\n+\n+\t/**\n+\t * Client settings for instance AI module.\n+\t */\n+\t'instance-ai'?: {\n+\t\tenabled: boolean;\n+\t\tmcpConnectionsAvailable: boolean;\n+\t\tbrowserUseEnabled: boolean;\n+\t\tproxyEnabled: boolean;\n+\t\tcloudManaged: boolean;\n+\t\t/** Whether model, sandbox, and the explicit web-search decision are configured. */\n+\t\tsetupCompleted?: boolean;\n+\t\tsandboxEnabled: boolean;\n+\t\tworkflowBuilderAvailable: boolean;\n+\t\tsandboxUnavailableReason: string | null;\n+\t\t/** When true, orchestrator LLM step / workflow code debug is captured (`N8N_INSTANCE_AI_RUN_DEBUG_ENABLED`). */\n+\t\trunDebugEnabled: boolean;\n+\t\tworkflowSuggestionsEnabled: boolean;\n+\t\t/** Whether new threads can run on the n8n Assistant agent of the agents runtime. */\n+\t\tassistantAgentEnabled: boolean;\n+\t};\n+\n+\t/**\n+\t * Quick connect settings\n+\t */\n+\t'quick-connect'?: {\n+\t\toptions: QuickConnectOption[];\n+\t};\n+\n+\t/**\n+\t * Client settings for external secrets module.\n+\t */\n+\t'external-secrets'?: {\n+\t\t/** Whether multiple connections per vault type are enabled. */\n+\t\tmultipleConnections: boolean;\n+\t\t/** Whether project-scoped external secrets are enabled. */\n+\t\tforProjects: boolean;\n+\t\t/** Whether role-based access control for external secrets is enabled. */\n+\t\troleBasedAccess: boolean;\n+\t\t/** Whether system roles (admin, editor) have external secrets scopes. */\n+\t\tsystemRolesEnabled: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for the OpenTelemetry module.\n+\t */\n+\totel?: {\n+\t\t/** Whether OpenTelemetry tracing is enabled on this instance. */\n+\t\tenabled: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for the agents module.\n+\t */\n+\tagents?: {\n+\t\tenabled?: boolean;\n+\t\t/**\n+\t\t * Enabled agent sub-feature modules. Each token unlocks a specific\n+\t\t * capability inside the agents module (see the backend's\n+\t\t * `AGENTS_MODULE_NAMES` for the known set). Controlled via\n+\t\t * `N8N_AGENTS_MODULES`\n+\t\t */\n+\t\tmodules: string[];\n+\t\t/**\n+\t\t * Whether the agent knowledge base is enabled by the backend's\n+\t\t * `N8N_AGENTS_AI_SANDBOX_ENABLED` opt-in.\n+\t\t */\n+\t\tknowledgeBaseEnabled: boolean;\n+\t\t/** Whether Agent sandboxes are enabled on this instance. */\n+\t\tsandboxEnabled?: boolean;\n+\t\t/** Instance-level outbound internet policy for Agent sandboxes (`N8N_AGENTS_AI_SANDBOX_EGRESS_POLICY`). */\n+\t\tsandboxEgressPolicy?: AgentSandboxEgressPolicy;\n+\t\t/** Whether the AI Assistant proxy is available to the agents module. */\n+\t\tproxyEnabled: boolean;\n+\t};\n+\n+\t/**\n+\t * Client settings for the knowledge module.\n+\t */\n+\tknowledge?: {\n+\t\t/**\n+\t\t * The upload limits the backend enforces, so the editor can reject an\n+\t\t * upload with the same limits before the request. Configured through\n+\t\t * the `N8N_KNOWLEDGE_*` environment variables.\n+\t\t */\n+\t\tlimits: {\n+\t\t\t/** Largest single file, in bytes. */\n+\t\t\tmaxFileSizeBytes: number;\n+\t\t\t/** Most files in one upload request. */\n+\t\t\tmaxFilesPerUpload: number;\n+\t\t\t/** Most bytes one knowledge base can hold across all its files. */\n+\t\t\tmaxTotalSizeBytes: number;\n+\t\t};\n+\t\t/**\n+\t\t * Whether the operator turned collections on with\n+\t\t * `N8N_KNOWLEDGE_COLLECTIONS_ENABLED`. The editor combines it with the\n+\t\t * PostHog flag `KNOWLEDGE_COLLECTIONS_FLAG`.\n+\t\t */\n+\t\tcollectionsEnabled?: boolean;\n+\t};\n+};\n+\n+export type N8nEnvFeatFlagValue = boolean | string | number | undefined;\n+export type N8nEnvFeatFlags = Record<`N8N_ENV_FEAT_${Uppercase<string>}`, N8nEnvFeatFlagValue>;\ndiff --git a/packages/@n8n/api-types/src/index.ts b/packages/@n8n/api-types/src/index.ts\n--- a/packages/@n8n/api-types/src/index.ts\n+++ b/packages/@n8n/api-types/src/index.ts\n@@ -4,7 +4,6 @@\n export type * from './push';\n export type * from './scaling';\n export type * from './process-internals';\n-export * from './frontend-settings';\n export type * from './user';\n export * from './consent';\n export type * from './api-keys';\n@@ -1180,3 +1179,5 @@\n \tToolTestCapability,\n \tAgentTestRunToolsResponse,\n } from './schemas/agent-safe-testing.schema';\n+\n+export * from './frontend-settings.types';\n",
+   "edits": [
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.types.ts",
+     "op": "create_file",
+     "source": "import type { LogLevel, WorkflowSettings } from 'n8n-workflow';\n\nimport type { AgentSandboxEgressPolicy } from './agents/agent-json-config.schema';\nimport type {\n\tChatHubLLMProvider,\n\tChatHubSemanticSearchSettings,\n\tChatProviderSettingsDto,\n} from './chat-hub';\nimport type { QuickConnectOption } from './quick-connect';\nimport type { InboxSettings } from './inbox';\nimport type { InsightsDateRange } from './schemas/insights.schema';\nimport type { WorkflowReviewsPolicy } from './workflow-reviews-policy';\n\nexport interface IVersionNotificationSettings {\n\tenabled: boolean;\n\tendpoint: string;\n\twhatsNewEnabled: boolean;\n\twhatsNewEndpoint: string;\n\tinfoUrl: string;\n}\n\nexport interface ITelemetryClientConfig {\n\turl: string;\n\tkey: string;\n\tproxy: string;\n\tsourceConfig: string;\n}\n\nexport interface ITelemetrySettings {\n\tenabled: boolean;\n\tconfig?: ITelemetryClientConfig;\n}\n\nexport const AuthenticationMethod = {\n\tEmail: 'email',\n\tLdap: 'ldap',\n\tSaml: 'saml',\n\tOidc: 'oidc',\n\tTokenExchange: 'token-exchange',\n} as const;\n\nexport type AuthenticationMethod = (typeof AuthenticationMethod)[keyof typeof AuthenticationMethod];\n\nexport interface IUserManagementSettings {\n\tquota: number;\n\tshowSetupOnFirstLoad?: boolean;\n\tsmtpSetup: boolean;\n\tauthenticationMethod: AuthenticationMethod;\n\tpasswordMinLength: number;\n}\n\nexport interface IEnterpriseSettings {\n\tsharing: boolean;\n\tldap: boolean;\n\tsaml: boolean;\n\toidc: boolean;\n\tmfaEnforcement: boolean;\n\tlogStreaming: boolean;\n\tadvancedExecutionFilters: boolean;\n\tvariables: boolean;\n\tsourceControl: boolean;\n\tauditLogs: boolean;\n\texternalSecrets: boolean;\n\tshowNonProdBanner: boolean;\n\tdebugInEditor: boolean;\n\tbinaryDataS3: boolean;\n\tworkerView: boolean;\n\tadvancedPermissions: boolean;\n\tworkflowDiffs: boolean;\n\tnamedVersions: boolean;\n\tprovisioning: boolean;\n\tprojects: {\n\t\tteam: {\n\t\t\tlimit: number;\n\t\t};\n\t};\n\tcustomRoles: boolean;\n\tpersonalSpacePolicy: boolean;\n\tdataRedaction: boolean;\n\totelCustomSpanAttributes: boolean;\n\tworkflowReviews: boolean;\n}\n\nexport interface FrontendSettings {\n\tsettingsMode?: 'public' | 'authenticated';\n\tinE2ETests: boolean;\n\tisDocker: boolean;\n\tdatabaseType: 'sqlite' | 'postgresdb';\n\tendpointForm: string;\n\tendpointFormTest: string;\n\tendpointFormWaiting: string;\n\tendpointMcp: string;\n\tendpointMcpTest: string;\n\tendpointWebhook: string;\n\tendpointWebhookTest: string;\n\tendpointWebhookWaiting: string;\n\tendpointHealth: string;\n\thealthCheckTimeoutMs: number;\n\tsaveDataErrorExecution: WorkflowSettings.SaveDataExecution;\n\tsaveDataSuccessExecution: WorkflowSettings.SaveDataExecution;\n\tsaveManualExecutions: boolean;\n\tsaveExecutionProgress: boolean;\n\texecutionTimeout: number;\n\tmaxExecutionTimeout: number;\n\tworkflowCallerPolicyDefaultOption: WorkflowSettings.CallerPolicy;\n\texcludeNodes: string[];\n\toauthCallbackUrls: {\n\t\toauth1: string;\n\t\toauth2: string;\n\t};\n\tjwksUri: string;\n\ttimezone: string;\n\turlBaseWebhook: string;\n\turlBaseEditor: string;\n\turlBaseWebhookTest: string;\n\tversionCli: string;\n\tnodeJsVersion: string;\n\tnodeEnv: string | undefined;\n\tconcurrency: number;\n\tevaluationConcurrencyLimit: number;\n\tauthCookie: {\n\t\tsecure: boolean;\n\t};\n\tbinaryDataMode: 'default' | 'filesystem' | 's3' | 'azure' | 'database';\n\treleaseChannel: 'stable' | 'beta' | 'nightly' | 'dev' | 'rc';\n\tn8nMetadata?: {\n\t\tuserId?: string;\n\t\t[key: string]: string | number | undefined;\n\t};\n\tversionNotifications: IVersionNotificationSettings;\n\tdynamicBanners: {\n\t\tendpoint: string;\n\t\tenabled: boolean;\n\t\tfilters: {\n\t\t\tpublishedWorkflowCount: number;\n\t\t};\n\t};\n\tinstanceId: string;\n\t/** Random ID of this install, for telemetry. Absent while the process has none. */\n\tinstallId?: string;\n\ttelemetry: ITelemetrySettings;\n\tposthog: {\n\t\tenabled: boolean;\n\t\tapiHost: string;\n\t\tapiKey: string;\n\t\tdisableSessionRecording: boolean;\n\t\tdebug: boolean;\n\t\tproxy: string;\n\t};\n\tdataTables: {\n\t\tmaxSize: number;\n\t};\n\tpersonalizationSurveyEnabled: boolean;\n\tdefaultLocale: string;\n\tuserManagement: IUserManagementSettings;\n\tsso: {\n\t\tmanagedByEnv: boolean;\n\t\tsaml: {\n\t\t\tloginLabel: string;\n\t\t\tloginEnabled: boolean;\n\t\t};\n\t\toidc: {\n\t\t\tloginEnabled: boolean;\n\t\t\tloginUrl: string;\n\t\t\tcallbackUrl: string;\n\t\t};\n\t\tldap: {\n\t\t\tloginLabel: string;\n\t\t\tloginEnabled: boolean;\n\t\t};\n\t};\n\tlogStreaming: {\n\t\tmanagedByEnv: boolean;\n\t};\n\tpublicApi: {\n\t\tenabled: boolean;\n\t\tlatestVersion: number;\n\t\tpath: string;\n\t\tswaggerUi: {\n\t\t\tenabled: boolean;\n\t\t};\n\t};\n\tworkflowTagsDisabled: boolean;\n\tworkflowsAutosaveDisabled: boolean;\n\tworkflowsGroupsWithTriggersEnabled: boolean;\n\tworkflowsGroupsWithManyBoundariesEnabled: boolean;\n\tuseWorkflowPublicationService: boolean;\n\tlogLevel: LogLevel;\n\thiringBannerEnabled: boolean;\n\tpreviewMode: boolean;\n\ttemplates: {\n\t\tenabled: boolean;\n\t\thost: string;\n\t};\n\texecutionMode: 'regular' | 'queue';\n\t/** Whether multi-main mode is enabled and licensed for this main instance. */\n\tisMultiMain: boolean;\n\tpushBackend: 'sse' | 'websocket';\n\tcommunityNodesEnabled: boolean;\n\tunverifiedCommunityNodesEnabled: boolean;\n\tcommunityNodesManagedByEnv: boolean;\n\taiAssistant: {\n\t\tenabled: boolean;\n\t\tsetup: boolean;\n\t\tcloudUbbEnabled: boolean;\n\t};\n\t/**\n\t * @deprecated Gates the AI Transform node's code generation. No longer gates\n\t * the Code node's \"Ask AI\" tab, which is hidden. Removed in v3.\n\t */\n\taskAi: {\n\t\tenabled: boolean;\n\t};\n\taiBuilder: {\n\t\tenabled: boolean;\n\t\tsetup: boolean;\n\t};\n\tdeployment: {\n\t\ttype: string;\n\t};\n\tallowedModules: {\n\t\tbuiltIn?: string[];\n\t\texternal?: string[];\n\t};\n\tenterprise: IEnterpriseSettings;\n\thideUsagePage: boolean;\n\tlicense: {\n\t\tplanName?: string;\n\t\tconsumerId: string;\n\t\tenvironment: 'development' | 'production' | 'staging';\n\t};\n\tvariables: {\n\t\tlimit: number;\n\t};\n\tmfa: {\n\t\tenabled: boolean;\n\t\tenforced: boolean;\n\t};\n\tworkflowReviews?: WorkflowReviewsPolicy;\n\tinbox?: InboxSettings;\n\tfolders: {\n\t\tenabled: boolean;\n\t};\n\tworkerPools: {\n\t\tenabled: boolean;\n\t};\n\tcollaboration: {\n\t\tcrdt: 'off' | 'local' | 'server';\n\t};\n\tbanners: {\n\t\tdismissed: string[];\n\t};\n\tworkflowHistory: {\n\t\tpruneTime: number;\n\t\tlicensePruneTime: number;\n\t};\n\taiCredits: {\n\t\tenabled: boolean;\n\t\tcredits: number;\n\t\tsetup: boolean;\n\t};\n\taiGateway?: {\n\t\tenabled: boolean;\n\t\tbudget: number;\n\t\tcloudUbbEnabled: boolean;\n\t};\n\tai: {\n\t\tallowSendingParameterValues: boolean;\n\t\t/** Whether n8n may train models on this instance's Assistant traces. */\n\t\tallowModelTraining: boolean;\n\t};\n\taiPreferences: {\n\t\tenabled: boolean;\n\t\tmanagedByEnv: boolean;\n\t};\n\tpruning?: {\n\t\tisEnabled: boolean;\n\t\tmaxAge: number;\n\t\tmaxCount: number;\n\t};\n\tsecurity: {\n\t\tblockFileAccessToN8nFiles: boolean;\n\t\t/**\n\t\t * Origins allowed to exchange `postMessage` commands with the editor iframe.\n\t\t * Empty means no restriction (any origin is accepted).\n\t\t */\n\t\tpostMessageAllowedOrigins: string[];\n\t};\n\tchatTrigger?: {\n\t\tdisablePublicChat: boolean;\n\t};\n\teasyAIWorkflowOnboarded: boolean;\n\tevaluation: {\n\t\tquota: number;\n\t\t/**\n\t\t * Operator override (`N8N_EVAL_COLLECTIONS_ENABLED`) that force-enables the\n\t\t * eval-collections surface. Surfaced here so the frontend gate works even\n\t\t * when the in-browser PostHog client is disabled (telemetry off), where the\n\t\t * `084_eval_collections` flag would otherwise never resolve.\n\t\t */\n\t\tcollectionsEnabled: boolean;\n\t\t/**\n\t\t * Operator override (`N8N_CONFIG_EVALS_ENABLED`) that force-enables the\n\t\t * config-based evals surface. Surfaced here so the in-editor gate works\n\t\t * even when the browser PostHog client is disabled (telemetry off), where\n\t\t * the `088_config_evaluations` flag would otherwise never resolve.\n\t\t */\n\t\tconfigEvalsEnabled: boolean;\n\t\t/**\n\t\t * Operator override (`N8N_AGENT_EVALS_ENABLED`) that force-enables the\n\t\t * agent-evals surface. Surfaced here so the frontend gate works even when\n\t\t * the in-browser PostHog client is disabled (telemetry off), where the\n\t\t * `101_agent_evals` flag would otherwise never resolve.\n\t\t */\n\t\tagentEvalsEnabled: boolean;\n\t\t/**\n\t\t * Operator override (`N8N_FORCE_AGENT_WORTH_TESTING`) that forces the\n\t\t * \"Test your agent\" offer's capability check to pass regardless of the\n\t\t * agent's actual model/tools/skills.\n\t\t */\n\t\tforceAgentWorthTesting: boolean;\n\t};\n\n\t/** Backend modules that were initialized during startup. */\n\tactiveModules: string[];\n\tcanvasOnly: boolean;\n\tenvFeatureFlags: N8nEnvFeatFlags;\n\n\t/**\n\t * Which expression engine the editor evaluates expressions with\n\t * (`N8N_EXPRESSION_ENGINE_FRONTEND`). Read at runtime rather than baked in at\n\t * build time, so one image serves either engine. Independent of the engine the\n\t * backend evaluates with, and never `vm`: isolated-vm is a native module.\n\t */\n\texpressionEngine: 'legacy' | 'quickjs';\n}\n\nexport type FrontendModuleSettings = {\n\t/**\n\t * Client settings for [insights](https://docs.n8n.io/insights/) module.\n\t *\n\t * - `summary`: Whether the summary banner should be shown.\n\t * - `dashboard`: Whether the full dashboard should be shown.\n\t * - `dateRanges`: Date range filters available to select.\n\t */\n\tinsights?: {\n\t\tsummary: boolean;\n\t\tdashboard: boolean;\n\t\tdateRanges: InsightsDateRange[];\n\t\tearliestDataDate: string | null;\n\t};\n\n\t/**\n\t * Client settings for MCP module.\n\t */\n\tmcp?: {\n\t\t/** Whether MCP access is enabled in the instance. */\n\t\tmcpAccessEnabled: boolean;\n\t\t/** Whether MCP settings are managed via environment variables. */\n\t\tmcpManagedByEnv: boolean;\n\t\t/** Public URL of the instance MCP server endpoint. */\n\t\tserverUrl?: string;\n\t\t/** Whether newly created workflows are auto-exposed to MCP. */\n\t\tautoExposeNewWorkflows: boolean;\n\t\tpreferencesEnabled: boolean;\n\t};\n\n\tskills?: {\n\t\tskillSyncEnabled: boolean;\n\t\tskillSyncManagedByEnv: boolean;\n\t};\n\n\t/**\n\t * Client settings for the instance-reporting module. Present only when the\n\t * module is enabled on this instance.\n\t */\n\t'instance-reporting'?: {\n\t\t/** Whether a receiver is configured, i.e. whether reports are actually sent. */\n\t\tenabled: boolean;\n\t\t/** Minute of the UTC day the daily report fires at, as `HH:mm`. Absent when disabled. */\n\t\treportTime?: string;\n\t};\n\n\t/**\n\t * Client settings for the encryption-key-manager module.\n\t */\n\t'encryption-key-manager'?: {\n\t\t/** Whether encryption-key rotation (and its management UI) is enabled. */\n\t\trotationEnabled: boolean;\n\t};\n\n\t/**\n\t * Client settings for SCIM user-provisioning module.\n\t */\n\tscim?: {\n\t\t/** Whether SCIM provisioning is enabled in the instance. */\n\t\tscimEnabled: boolean;\n\t\t/** Whether the instance has a SCIM token. */\n\t\thasToken: boolean;\n\t};\n\n\t/**\n\t * Client settings for Chat module.\n\t */\n\t'chat-hub'?: {\n\t\tenabled: boolean;\n\t\tproviders: Record<ChatHubLLMProvider, ChatProviderSettingsDto>;\n\t\tsemanticSearch: ChatHubSemanticSearchSettings;\n\t\tagentUploadMaxSizeMb: number;\n\t};\n\n\t/**\n\t * Client settings for instance AI module.\n\t */\n\t'instance-ai'?: {\n\t\tenabled: boolean;\n\t\tmcpConnectionsAvailable: boolean;\n\t\tbrowserUseEnabled: boolean;\n\t\tproxyEnabled: boolean;\n\t\tcloudManaged: boolean;\n\t\t/** Whether model, sandbox, and the explicit web-search decision are configured. */\n\t\tsetupCompleted?: boolean;\n\t\tsandboxEnabled: boolean;\n\t\tworkflowBuilderAvailable: boolean;\n\t\tsandboxUnavailableReason: string | null;\n\t\t/** When true, orchestrator LLM step / workflow code debug is captured (`N8N_INSTANCE_AI_RUN_DEBUG_ENABLED`). */\n\t\trunDebugEnabled: boolean;\n\t\tworkflowSuggestionsEnabled: boolean;\n\t\t/** Whether new threads can run on the n8n Assistant agent of the agents runtime. */\n\t\tassistantAgentEnabled: boolean;\n\t};\n\n\t/**\n\t * Quick connect settings\n\t */\n\t'quick-connect'?: {\n\t\toptions: QuickConnectOption[];\n\t};\n\n\t/**\n\t * Client settings for external secrets module.\n\t */\n\t'external-secrets'?: {\n\t\t/** Whether multiple connections per vault type are enabled. */\n\t\tmultipleConnections: boolean;\n\t\t/** Whether project-scoped external secrets are enabled. */\n\t\tforProjects: boolean;\n\t\t/** Whether role-based access control for external secrets is enabled. */\n\t\troleBasedAccess: boolean;\n\t\t/** Whether system roles (admin, editor) have external secrets scopes. */\n\t\tsystemRolesEnabled: boolean;\n\t};\n\n\t/**\n\t * Client settings for the OpenTelemetry module.\n\t */\n\totel?: {\n\t\t/** Whether OpenTelemetry tracing is enabled on this instance. */\n\t\tenabled: boolean;\n\t};\n\n\t/**\n\t * Client settings for the agents module.\n\t */\n\tagents?: {\n\t\tenabled?: boolean;\n\t\t/**\n\t\t * Enabled agent sub-feature modules. Each token unlocks a specific\n\t\t * capability inside the agents module (see the backend's\n\t\t * `AGENTS_MODULE_NAMES` for the known set). Controlled via\n\t\t * `N8N_AGENTS_MODULES`\n\t\t */\n\t\tmodules: string[];\n\t\t/**\n\t\t * Whether the agent knowledge base is enabled by the backend's\n\t\t * `N8N_AGENTS_AI_SANDBOX_ENABLED` opt-in.\n\t\t */\n\t\tknowledgeBaseEnabled: boolean;\n\t\t/** Whether Agent sandboxes are enabled on this instance. */\n\t\tsandboxEnabled?: boolean;\n\t\t/** Instance-level outbound internet policy for Agent sandboxes (`N8N_AGENTS_AI_SANDBOX_EGRESS_POLICY`). */\n\t\tsandboxEgressPolicy?: AgentSandboxEgressPolicy;\n\t\t/** Whether the AI Assistant proxy is available to the agents module. */\n\t\tproxyEnabled: boolean;\n\t};\n\n\t/**\n\t * Client settings for the knowledge module.\n\t */\n\tknowledge?: {\n\t\t/**\n\t\t * The upload limits the backend enforces, so the editor can reject an\n\t\t * upload with the same limits before the request. Configured through\n\t\t * the `N8N_KNOWLEDGE_*` environment variables.\n\t\t */\n\t\tlimits: {\n\t\t\t/** Largest single file, in bytes. */\n\t\t\tmaxFileSizeBytes: number;\n\t\t\t/** Most files in one upload request. */\n\t\t\tmaxFilesPerUpload: number;\n\t\t\t/** Most bytes one knowledge base can hold across all its files. */\n\t\t\tmaxTotalSizeBytes: number;\n\t\t};\n\t\t/**\n\t\t * Whether the operator turned collections on with\n\t\t * `N8N_KNOWLEDGE_COLLECTIONS_ENABLED`. The editor combines it with the\n\t\t * PostHog flag `KNOWLEDGE_COLLECTIONS_FLAG`.\n\t\t */\n\t\tcollectionsEnabled?: boolean;\n\t};\n};\n\nexport type N8nEnvFeatFlagValue = boolean | string | number | undefined;\nexport type N8nEnvFeatFlags = Record<`N8N_ENV_FEAT_${Uppercase<string>}`, N8nEnvFeatFlagValue>;"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "imports": [
+      {
+       "from": "n8n-workflow"
+      },
+      {
+       "from": "./agents/agent-json-config.schema"
+      },
+      {
+       "from": "./chat-hub"
+      },
+      {
+       "from": "./quick-connect"
+      },
+      {
+       "from": "./inbox"
+      },
+      {
+       "from": "./schemas/insights.schema"
+      },
+      {
+       "from": "./workflow-reviews-policy"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "IVersionNotificationSettings",
+     "op": "delete_method",
+     "start_line": 14
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "ITelemetryClientConfig",
+     "op": "delete_method",
+     "start_line": 22
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "ITelemetrySettings",
+     "op": "delete_method",
+     "start_line": 29
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "AuthenticationMethod",
+     "op": "delete_method",
+     "start_line": 34
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "AuthenticationMethod",
+     "op": "delete_method",
+     "start_line": 42
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "IUserManagementSettings",
+     "op": "delete_method",
+     "start_line": 44
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "IEnterpriseSettings",
+     "op": "delete_method",
+     "start_line": 52
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "FrontendSettings",
+     "op": "delete_method",
+     "start_line": 84
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "FrontendModuleSettings",
+     "op": "delete_method",
+     "start_line": 338
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "N8nEnvFeatFlagValue",
+     "op": "delete_method",
+     "start_line": 513
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "method": "N8nEnvFeatFlags",
+     "op": "delete_method",
+     "start_line": 514
+    },
+    {
+     "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export * from './frontend-settings.types';"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "imports": [
+      {
+       "from": "./frontend-settings"
+      }
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/@n8n/api-types/src/index.ts",
+     "op": "add_members",
+     "position": "module_end",
+     "source": "export * from './frontend-settings.types';"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 517,
+      "edits": 16,
+      "files": [
+       {
+        "added": 1,
+        "path": "packages/@n8n/api-types/src/frontend-settings.ts",
+        "removed": 513,
+        "status": "modified"
+       },
+       {
+        "added": 514,
+        "path": "packages/@n8n/api-types/src/frontend-settings.types.ts",
+        "removed": 0,
+        "status": "added"
+       },
+       {
+        "added": 2,
+        "path": "packages/@n8n/api-types/src/index.ts",
+        "removed": 1,
+        "status": "modified"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 514
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "16 edit(s) applied to 3 file(s) (+517 / -514 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/@n8n/api-types/src/frontend-settings.ts",
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/cli/src/events/maps/relay.event-map.ts",
+       "packages/cli/src/modules/knowledge/knowledge.module.ts",
+       "packages/cli/src/modules/scim/scim.module.ts",
+       "packages/cli/src/services/frontend.service.ts",
+       "packages/frontend/@n8n/frontend-test-utils/src/defaults.ts",
+       "packages/frontend/@n8n/stores/src/settings.store.ts",
+       "packages/frontend/editor-ui/src/Interface.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/@n8n/api-types/*",
+       "packages/@n8n/api-types/service",
+       "packages/@n8n/api-types/src"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 1031,
+      "files": [
+       "packages/@n8n/api-types/src/frontend-settings.ts",
+       "packages/@n8n/api-types/src/frontend-settings.types.ts",
+       "packages/@n8n/api-types/src/index.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "3 file(s), 1031 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/@n8n/api-types/src/frontend-settings.types.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/@n8n/api-types/src/index.ts",
+       "packages/cli/src/events/maps/relay.event-map.ts",
+       "packages/cli/src/modules/knowledge/knowledge.module.ts",
+       "packages/cli/src/modules/scim/scim.module.ts",
+       "packages/cli/src/services/frontend.service.ts",
+       "packages/frontend/@n8n/frontend-test-utils/src/defaults.ts",
+       "packages/frontend/@n8n/stores/src/settings.store.ts",
+       "packages/frontend/editor-ui/src/Interface.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/@n8n/api-types/src/frontend-settings.types.ts"
+      ],
+      "not_rerun": [
+       "crossing",
+       "modularity_violation",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on frontend-settings.types.ts instead of frontend-settings.ts (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 0,
+       "ccn_before": 0,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 37,
+       "literals_removed": 37,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 37/37 removed string literals and 0/0 removed call names reappear; complexity 0 -> 0 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/frontend-settings.types.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/@n8n/api-types/src/index.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 25148,
+       "errors_before": 25148,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 10.6,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 87
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 87 unit(s) before and after: 0 new errors (25148 before, 25148 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": []
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "8cce10d3fc2e803c",
+   "source": "llm",
+   "summary": "Move the FrontendSettings type definitions into a new frontend-settings.types.ts, re-export it from frontend-settings.ts, and make api-types index.ts import from the new file instead of frontend-settings.ts.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 18235,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 9201,
+    "problem": null,
+    "schema_errors": [],
+    "usd": 0.12848
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 18235,
+  "tokens_out": 9201,
+  "usd": 0.12848
+ },
+ "finding": {
+  "file": "packages/@n8n/api-types/src/frontend-settings.ts",
+  "id": "file:ca778acd",
+  "kind": "crossing",
+  "position": 3,
+  "title": "frontend-settings.ts: crossing, hidden coupling, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "modularity_violation",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 1,
+    "path": "packages/@n8n/api-types/src/frontend-settings.ts",
+    "removed": 513,
+    "status": "modified"
+   },
+   {
+    "added": 514,
+    "path": "packages/@n8n/api-types/src/frontend-settings.types.ts",
+    "removed": 0,
+    "status": "added"
+   },
+   {
+    "added": 2,
+    "path": "packages/@n8n/api-types/src/index.ts",
+    "removed": 1,
+    "status": "modified"
+   }
+  ],
+  "sha256": "03e959604a7736dbcceddd12fe4856b5b19b0317a7521218304770ebe7f2049f"
+ },
+ "predicted": null,
+ "proof_hash": "ba9d2098f07b6773",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.206,
+   "G2": 0.001,
+   "G3": 0.004,
+   "G4": 0.002,
+   "G5": 10.632,
+   "G6": 0.033,
+   "G7": 0.025,
+   "G8": 0.0,
+   "reanalyze": 1.836
+  },
+  "seconds": 60.207
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code.",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}

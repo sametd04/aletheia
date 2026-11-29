@@ -38,10 +38,10 @@ Arrows point down only: a layer imports the layers below it, never above. Nothin
 | `analysis/` | single-commit findings, scores, drift over time | core, llm | Samet |
 | `judge/` | Counterproof domain: snapshots, witnesses, gates, ranking, decisions, guardrails, antipatterns, DSM, Fix-first cards in results.json (`fix_first.py`) | core, llm, analysis, integrations | Soner |
 | `selftest/` | judge the judge: plant defects + decoys (`mutate.py`) | core, judge | Soner |
-| `report/` | presentation: `report.md` + `index.html` (`render.py`), `judge.md` / `judge.sarif` (`judge_report.py`), Judge tab payload (`judge_view.py`) | core, analysis, judge | Samet (`render.py`), Soner (`judge_*.py`) |
-| `commands/` | one use case per file: `analyze`, `drift`, `drift_judge`, `retro`, `robust`, `judge`, `selftest`, `serve` (Analyze live server) | everything | owner of the command |
+| `report/` | presentation: `report.md` + `index.html` (`render.py`), `judge.md` / `judge.sarif` (`judge_report.py`), Judge tab payload (`judge_view.py`), Fix Proof payload + in-place re-embed into `index.html` (`fix_proof_view.py`) | core, analysis, judge | Samet (`render.py`), Soner (`judge_*.py`) |
+| `commands/` | one use case per file: `analyze`, `drift`, `drift_judge`, `retro`, `robust`, `judge`, `selftest`, `serve` (Analyze live server), `fixproof` (`repojudge fix-proof`: AI patch per finding, checked by gates) | everything | owner of the command |
 | `cli.py` | argument parsing + dispatch to `commands/` (+ printing the short summary) | commands | anyone (keep it thin) |
-| `frontend/` (repo root) | `template.html`, `tokens.css` (design tokens, inlined before `style.css` with `fonts/` as a data URI; `js/tokens.js` is generated from it), `style.css`, `js/` (shell + views), `js/judge/` (Judge tab), `vendor/`, `tests/` (pytest smoke tests of the bundle) | (JS, concatenated by `report/render.py` `APP_FILES`) | Samet (`js/`), Soner (`js/judge/`) |
+| `frontend/` (repo root) | `template.html`, `tokens.css` (design tokens, inlined before `style.css` with `fonts/` as a data URI; `js/tokens.js` is generated from it), `style.css`, `js/` (shell + views), `js/judge/` (Judge tab; `fix_proof.js` = Fix Proof block on the evidence card), `vendor/`, `tests/` (pytest smoke tests of the bundle) | (JS, concatenated by `report/render.py` `APP_FILES`) | Samet (`js/`), Soner (`js/judge/`) |
 
 ## Rules
 

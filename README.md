@@ -105,6 +105,7 @@ Tried on three busy open-source projects since March 2025:
 | 🗣️ **Said vs. Did** | Reads the PR descriptions, finds the promises about the architecture, and lets **git**, not an AI, decide if the code kept them. |
 | 🔗 **Caused by PR** | Every finding names the pull request that made it worse, one click to GitHub. |
 | 🛠️ **AI fix plan, fact-checked** | A step-by-step plan for each top problem. Every class, number and line in it is checked against the code, and anything it can't back up is thrown out. |
+| 🧪 **Fix Proof: AI patches with a receipt** | The AI writes the actual patch; our checks decide if you see it as a fix: it applies cleanly, the problem is really gone on re-analysis, nothing else got worse, it still compiles, the API and security annotations are unchanged. 27 of 30 top findings verified on Artemis, Keycloak and n8n for $4.94; the 3 failed patches are shown as rejected. Every patch says "Tests not run." |
 | 🔐 **Security** | Known-vulnerable libraries then and now (Artemis: 213 → 52), where they are used, which PR brought them in, and whether they are exploited in the wild (CISA KEV, EPSS). |
 | ⚖️ **Fair AI check** | Compares each AI-assisted commit with a similar commit by the **same developer**. Says "not enough data" when that is the truth. |
 | 🗺️ **Module map** | The largest modules, the import lines between them, and every rule break, with nine snapshots of history and a replay. |

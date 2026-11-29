@@ -1,0 +1,376 @@
+{
+ "accepted_attempt": 1,
+ "attempts": [
+  {
+   "diff": "diff --git a/packages/cli/src/events/maps/relay.event-map.ts b/packages/cli/src/events/maps/relay.event-map.ts\n--- a/packages/cli/src/events/maps/relay.event-map.ts\n+++ b/packages/cli/src/events/maps/relay.event-map.ts\n@@ -49,7 +49,6 @@\n } from '@/modules/n8n-packages/n8n-packages.types';\n import type { ScimOperation, ScimRejectReason } from '@/modules/scim/scim-request.types';\n import type { TokenExchangeFailureReason } from '@/modules/token-exchange/token-exchange.types';\n-import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.service';\n import type {\n \tAuditedActor,\n \tPolicyDecisionAudit,\n@@ -68,6 +67,7 @@\n \n import type { AiEventMap } from './ai.event-map';\n import type { SurfaceId, TrustedSourceFacets } from '@n8n/inbound-auth';\n+import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.types';\n \n export type WorkflowActionSource =\n \t| 'ui'\ndiff --git a/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts b/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts\n@@ -0,0 +1,3 @@\n+import type { AdminCredentialSelection as SettingsAdminCredentialSelection } from './instance-ai-settings.service';\n+\n+export type AdminCredentialSelection = SettingsAdminCredentialSelection;\n",
+   "edits": [
+    {
+     "file": "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts",
+     "op": "create_file",
+     "source": "import type { AdminCredentialSelection as SettingsAdminCredentialSelection } from './instance-ai-settings.service';\n\nexport type AdminCredentialSelection = SettingsAdminCredentialSelection;\n"
+    },
+    {
+     "file": "packages/cli/src/events/maps/relay.event-map.ts",
+     "imports": [
+      "import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.service';"
+     ],
+     "op": "remove_imports"
+    },
+    {
+     "file": "packages/cli/src/events/maps/relay.event-map.ts",
+     "imports": [
+      "import type { AdminCredentialSelection as InstanceAiCredentialSelection } from '@/modules/instance-ai/instance-ai-settings.types';"
+     ],
+     "op": "add_imports"
+    }
+   ],
+   "error": null,
+   "failed_gate": null,
+   "gates": [
+    {
+     "evidence": {
+      "added": 4,
+      "edits": 3,
+      "files": [
+       {
+        "added": 1,
+        "path": "packages/cli/src/events/maps/relay.event-map.ts",
+        "removed": 1,
+        "status": "modified"
+       },
+       {
+        "added": 3,
+        "path": "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts",
+        "removed": 0,
+        "status": "added"
+       }
+      ],
+      "git_apply_check": "ok",
+      "removed": 1
+     },
+     "id": "G1",
+     "level": 1,
+     "name": "Applies cleanly",
+     "status": "passed",
+     "summary": "3 edit(s) applied to 2 file(s) (+4 / -1 lines); no new syntax errors; git apply --check accepts the diff on fb1aec9c26."
+    },
+    {
+     "evidence": {
+      "allowed_files": [
+       "packages/cli/src/events/maps/relay.event-map.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-model.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-settings.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-setup-telemetry.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-verification.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.adapter.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.controller.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.module.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.service.ts"
+      ],
+      "allowed_new_dirs": [
+       "packages/cli/src/modules/*",
+       "packages/cli/src/modules/instance-ai",
+       "packages/cli/src/modules/service"
+      ],
+      "caps": {
+       "changed_lines": 1500,
+       "files": 12,
+       "new_files": 4
+      },
+      "changed_lines": 5,
+      "files": [
+       "packages/cli/src/events/maps/relay.event-map.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts"
+      ],
+      "strategy": "extract_interface"
+     },
+     "id": "G2",
+     "level": 1,
+     "name": "Stays in scope",
+     "status": "passed",
+     "summary": "2 file(s), 5 changed lines, all inside the finding's allowed files (9 allowed, caps 12 files / 4 new / 1500 lines for extract_interface)."
+    },
+    {
+     "evidence": {
+      "card_keeps": [],
+      "check": "interface adoption on the import graph",
+      "dependents": [
+       {
+        "file": "packages/cli/src/events/maps/relay.event-map.ts",
+        "moved": true,
+        "now_depends_on": [
+         "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts"
+        ],
+        "still_imports_subject": false
+       }
+      ],
+      "detectors_cleared": [],
+      "history_note": "co-change history cannot be re-measured until new commits exist",
+      "lead": null,
+      "listed": [
+       "packages/cli/src/events/maps/relay.event-map.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-model.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-setup-telemetry.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai-verification.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.adapter.service.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.controller.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.module.ts",
+       "packages/cli/src/modules/instance-ai/instance-ai.service.ts"
+      ],
+      "measured": {
+       "after": 1,
+       "before": 0,
+       "listed": 8,
+       "metric": "dependents_on_interface"
+      },
+      "new_files": [
+       "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts"
+      ],
+      "not_rerun": [
+       "crossing",
+       "unstable_interface"
+      ],
+      "predicted": null
+     },
+     "id": "G3",
+     "level": 1,
+     "name": "Finding gone on re-analysis",
+     "status": "passed",
+     "summary": "1 of 8 listed dependents now depend on instance-ai-settings.types.ts instead of instance-ai-settings.service.ts (import graph re-checked); crossing is co-change based: co-change history cannot be re-measured until new commits exist."
+    },
+    {
+     "evidence": {
+      "grown_metrics": [],
+      "new_findings": [],
+      "note": "history-based detectors (co-change: modularity_violation, crossing, unstable_interface) were not re-run",
+      "package_cycle": {
+       "after": 0,
+       "before": 0
+      },
+      "receivers": []
+     },
+     "id": "G4",
+     "level": 1,
+     "name": "Nothing else got worse",
+     "status": "passed",
+     "summary": "No new finding, tangle 0 -> 0 modules, no remaining finding got worse."
+    },
+    {
+     "evidence": {
+      "conservation": {
+       "calls_kept": 0,
+       "calls_removed": 0,
+       "ccn_after": 0,
+       "ccn_before": 0,
+       "ccn_delta_max": 7,
+       "first_lost_call": null,
+       "first_lost_literal": null,
+       "literals_kept": 0,
+       "literals_removed": 0,
+       "lost_calls": [],
+       "lost_literals": [],
+       "new_files": 1
+      }
+     },
+     "id": "G6",
+     "level": 1,
+     "name": "No tricks",
+     "status": "passed",
+     "summary": "No suppression, FQN dodge or new annotation; 0/0 removed string literals and 0/0 removed call names reappear; complexity 0 -> 0 over the changed files."
+    },
+    {
+     "evidence": {
+      "endpoints": 0,
+      "files": [
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/events/maps/relay.event-map.ts",
+        "security": 0
+       },
+       {
+        "endpoints": 0,
+        "file": "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts",
+        "security": 0
+       }
+      ],
+      "moved": 0
+     },
+     "id": "G7",
+     "level": 1,
+     "name": "API and security unchanged",
+     "status": "passed",
+     "summary": "0 endpoint(s) exist exactly once after the patch with their annotations, signatures and guards; 0 security annotation(s) unchanged; class-level annotations unchanged."
+    },
+    {
+     "evidence": {
+      "import_rule": "not_applicable",
+      "new_errors": [],
+      "tools": [
+       "tsc"
+      ],
+      "tsc": {
+       "errors_after": 18216,
+       "errors_before": 18216,
+       "excused": [],
+       "excused_count": 0,
+       "new_error_count": 0,
+       "reason": "",
+       "seconds": 9.6,
+       "status": "ok",
+       "tool_version": "typescript 7.0.2",
+       "units_checked": 46
+      }
+     },
+     "id": "G5",
+     "level": 2,
+     "name": "No new compile errors (JDT, source level)",
+     "status": "passed",
+     "summary": "tsc type-checked 46 unit(s) before and after: 0 new errors (18216 before, 18216 after, excused 0)."
+    },
+    {
+     "evidence": {},
+     "id": "G8",
+     "level": 3,
+     "name": "Project build (Gradle, JDK 25)",
+     "status": "not_run",
+     "summary": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch)."
+    },
+    {
+     "evidence": {
+      "reason": "tests need the full Spring context and a database; would execute the patched code",
+      "related_tests": [
+       "packages/cli/src/modules/instance-ai/__tests__/instance-ai-settings.service.test.ts",
+       "packages/cli/test/integration/instance-ai-settings.service.test.ts"
+      ]
+     },
+     "id": "G9",
+     "level": 4,
+     "name": "Tests",
+     "status": "not_run",
+     "summary": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed)."
+    }
+   ],
+   "moved": [],
+   "n": 1,
+   "prompt_sha": "65462de3fc694dc5",
+   "source": "llm",
+   "summary": "Add a type-only module for AdminCredentialSelection and point relay.event-map.ts at it instead of instance-ai-settings.service.ts.",
+   "usage": {
+    "cache_hit": false,
+    "input_tokens": 18098,
+    "model": "claude-sonnet-5-5",
+    "output_tokens": 1181,
+    "schema_errors": [],
+    "usd": 0.048006
+   }
+  }
+ ],
+ "cost": {
+  "cache_hits": 0,
+  "calls": 1,
+  "model": "claude-sonnet-5-5",
+  "tokens_in": 18098,
+  "tokens_out": 1181,
+  "usd": 0.048006
+ },
+ "finding": {
+  "file": "packages/cli/src/modules/instance-ai/instance-ai-settings.service.ts",
+  "id": "file:cdb1e722",
+  "kind": "crossing",
+  "position": 5,
+  "title": "instance-ai-settings.service.ts: crossing, unstable interface"
+ },
+ "fix": "extract_interface",
+ "judge_hash": "fdfb7bfffaac9145",
+ "measured": {
+  "after": 1,
+  "before": 0,
+  "card_keeps": [],
+  "detectors_cleared": [],
+  "listed": 8,
+  "metric": "dependents_on_interface",
+  "not_rerun": [
+   "crossing",
+   "unstable_interface"
+  ]
+ },
+ "not_checked": [
+  "behaviour: no test was run",
+  "dependency injection at runtime",
+  "calls into libraries and the full build (no project build ran)",
+  "the crossing itself: co-change history cannot be re-measured until new commits exist (only the import graph was re-checked)"
+ ],
+ "patch": {
+  "apply": "git apply patch.diff   # on fb1aec9c26",
+  "file": "patch.diff",
+  "files": [
+   {
+    "added": 1,
+    "path": "packages/cli/src/events/maps/relay.event-map.ts",
+    "removed": 1,
+    "status": "modified"
+   },
+   {
+    "added": 3,
+    "path": "packages/cli/src/modules/instance-ai/instance-ai-settings.types.ts",
+    "removed": 0,
+    "status": "added"
+   }
+  ],
+  "sha256": "46e8cdcc98aa855b9c3b8ecf81f533dab4ff99e7e14e6766d57db70437c9c001"
+ },
+ "predicted": null,
+ "proof_hash": "1ac2d0611cfe8747",
+ "repo": {
+  "b_sha": "fb1aec9c267dcf5684ef1820c65635141666a4ca",
+  "name": "n8n"
+ },
+ "tier": 1,
+ "timing": {
+  "per_gate": {
+   "G1": 0.272,
+   "G2": 0.013,
+   "G3": 0.005,
+   "G4": 0.003,
+   "G5": 9.652,
+   "G6": 0.059,
+   "G7": 0.037,
+   "G8": 0.0,
+   "reanalyze": 2.568
+  },
+  "seconds": 21.687
+ },
+ "verdict": {
+  "failed_gate": null,
+  "label": "VERIFIED · structural + type-check (tsc)",
+  "level": 2,
+  "levels": [
+   {
+    "level": 1,
+    "name": "Structural",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 2,
+    "name": "Source-level compile",
+    "reason": "",
+    "status": "passed"
+   },
+   {
+    "level": 3,
+    "name": "Project build",
+    "reason": "Project build not run: no build environment for n8n (TypeScript or manifest-only patch).",
+    "status": "not_run"
+   },
+   {
+    "level": 4,
+    "name": "Tests",
+    "reason": "Tests not run: tests need the full Spring context and a database; would execute the patched code (2 related test file(s) listed).",
+    "status": "not_run"
+   }
+  ],
+  "status": "verified"
+ },
+ "version": "fix-proof 1"
+}
